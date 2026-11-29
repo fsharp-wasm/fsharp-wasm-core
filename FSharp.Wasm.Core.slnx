@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="FSharp.Wasm.Interop/FSharp.Wasm.Interop.fsproj" />
   <Project Path="FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
   <Project Path="FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
   <Project Path="FSharp.Wasm.Ui/FSharp.Wasm.Ui.fsproj" />

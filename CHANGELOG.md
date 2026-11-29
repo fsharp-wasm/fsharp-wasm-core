@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- `FSharp.Wasm.Interop`: the host-interop attributes (`[<Import>]`, `[<Export>]`, `nativeOnly`, module `Fable.Core`) as a package of their own, a compiled library and nothing else. A library that declares host imports takes a `PackageReference` to it, as it would to any package, instead of compiling `FSharp.Wasm.Core/Interop.fs` of another repository into itself by a path (a path that exists in a checkout and not in a package: `FSharp.Graphics.Canvas` could not be restored from its package because of it). The front end identifies the attributes by their qualified names, so a reference is enough: a program compiled with the package and with the source is the same module, byte for byte (measured 2026-11-29).
 - `Dictionary` and `HashSet` take an `IEqualityComparer` (`Dictionary(comparer)`, `Dictionary(capacity, comparer)`, `Dictionary(items, comparer)`, the same for `HashSet`): the comparer decides what the same key is and what its hash is. The interfaces `IEqualityComparer<'T>` and `IComparer<'T>`, and `StringComparer` (`Ordinal`, `OrdinalIgnoreCase`, in its own file `Collections/System.StringComparer.fs`; ignoring case folds the ASCII letters only, like `Char.ToUpper` of the compiler). Needs a compiler with a vtable per instantiation of a generic interface.
 - `Doc.Nodes` and `Doc.Links` in `FSharp.Wasm.Graph`: the nodes that exist and the `Ref`s of their fields (a register, an entry of a map, an item of a list) as `(from, to)` pairs, read inside a calc. A calc over them depends on which nodes there are and which links, and an edit of a number, a text or a column does not reach it: what a diagram of the data graph is made of. Tests in `GraphTests.fs`, under .NET and as WebAssembly GC (176 tests, 2026-11-27).
 - Packages: `Directory.Build.props` holds the metadata every library repeated, each library has a description and tags, and a package carries its sources (`fable/`), the README, LICENSE, NOTICE and the XML documentation. `build/pack.sh`, `build/smoke-pack.sh` (the packages restored by a new project) and `.github/workflows/release.yml` (a tag on `main` releases; run by hand it is a dry run that publishes nothing).
@@ -28,7 +29,9 @@ All notable changes to this project are documented here.
   `Collections.props`).
 - Apache License 2.0.
 
+
 ### Changed
+- The props file of the `FSharp.Wasm.Core` package moved from `build/` to `buildTransitive/`: NuGet imports it into the projects that reference the package and into those that reference a package that depends on it. A library can now name the base library as its dependency (`PrivateAssets="none"`, `ExcludeAssets="compile;runtime"`: the sources, and not a second `Dictionary` under .NET), and a program that references only that library still gets the sources.
 - Merged with `develop`, which already carried a library of the same purpose: the System.* surface in F# (`Interfaces`, `Exception`,
   `Math`, `Task`, `RuntimeHelper`) and its Expecto tests are part of `FSharp.Wasm.Core` now, as the group `Bcl`. Where both
   libraries defined the same types (`Dictionary`, `Stack`, `StringBuilder`, a placeholder `ResizeArray`) the one the compiler builds

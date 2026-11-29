@@ -1,0 +1,30 @@
+<!-- FSharp.Wasm.Interop — the attributes a program compiled by fsharp-wasm uses to talk to its host: [<Import>], [<Export>] and `nativeOnly`.
+     An ordinary library, NOT a source package: the front end of the compiler identifies the attributes by their qualified names (Fable.Core.ImportAttribute),
+     and a reference to a compiled assembly is enough for that. So a library or a program that declares host imports takes a PackageReference to this package, as it
+     would to any other, and no file of another repository is compiled into it.
+     The file is the one of the base library (FSharp.Wasm.Core/Interop.fs): a checkout of the base library still lists it for the programs that import its sources
+     (`FSharpWasmCoreOnly` with Interop); there is one source, and two ways to get it. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <Nullable>enable</Nullable>
+    <PackageId>FSharp.Wasm.Interop</PackageId>
+    <AssemblyName>FSharp.Wasm.Interop</AssemblyName>
+    <RootNamespace>FSharp.Wasm.Interop</RootNamespace>
+    <Description>The host-interop attributes of programs compiled by fsharp-wasm to WebAssembly GC: Import, Export and nativeOnly (module Fable.Core, the name the front end looks for).</Description>
+    <IsPackable>true</IsPackable>
+    <PackageTags>interop;host-imports</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../FSharp.Wasm.Core/Interop.fs" Link="Interop.fs" />
+  </ItemGroup>
+
+  <!-- the dll is the package: no sources under fable/ (a fable/ project would make the compiler compile them as the sources of a library, in place of the reference) -->
+  <ItemGroup>
+    <Content Remove="*.fsproj;*.props;**/*.fs" />
+  </ItemGroup>
+
+</Project>
