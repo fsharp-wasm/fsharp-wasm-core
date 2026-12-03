@@ -11,6 +11,7 @@
   <Project Path="FSharp.Wasm.Telemetry/FSharp.Wasm.Telemetry.fsproj" />
   <Project Path="FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
   <Project Path="FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
+  <Project Path="FSharp.Wasm.Plc/FSharp.Wasm.Plc.fsproj" />
   <Project Path="FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
   <Project Path="tests/FSharp.WasmCore.Tests/FSharp.WasmCore.Tests.fsproj" />
   <Project Path="tests/FSharp.Wasm.Libs.Tests/FSharp.Wasm.Libs.Tests.fsproj" />
