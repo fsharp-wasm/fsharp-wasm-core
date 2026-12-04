@@ -20,5 +20,7 @@
   <ItemGroup>
     <Compile Include="Supervisor.fs" />
     <Compile Include="Pool.fs" />
+    <Compile Include="Actor.fs" />
+    <Compile Include="Kernel.fs" />
   </ItemGroup>
 </Project>
