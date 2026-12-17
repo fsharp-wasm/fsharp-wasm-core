@@ -19,6 +19,7 @@
     <Compile Include="../FSharp.Wasm.Libs.Tests/LiveTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/DesignTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ActorsTests.fs" />
+    <Compile Include="../FSharp.Wasm.Libs.Tests/PersistTests.fs" />
     <Compile Include="WasmTests.fs" />
   </ItemGroup>
   <ItemGroup>
@@ -31,6 +32,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Persist/FSharp.Wasm.Persist.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
     <ProjectReference Include="../../lib/wasmecto/src/Wasmecto.fsproj" />
   </ItemGroup>

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Persist: the persistent structures a snapshot is made of.  A vector of 32-way nodes in which a write copies the path from the root to one leaf and shares everything else,
+       so that a reader (a widget, a worker, an agent) holds a frozen version while the writer goes on, two versions are compared by skipping every subtree they share, and a write costs
+       the height of the tree (four small arrays for a million elements) and not the size of the data.  Nothing to depend on but the base library; runs under .NET and as WasmGC and is
+       tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Persistent structures for snapshots: a 32-way vector with path copying, structural sharing and a diff that skips what two versions share. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>persistent;immutable;vector;structural-sharing</PackageTags>
+    <RootNamespace>FSharp.Wasm.Persist</RootNamespace>
+    <PackageId>FSharp.Wasm.Persist</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Vec.fs" />
+  </ItemGroup>
+</Project>
