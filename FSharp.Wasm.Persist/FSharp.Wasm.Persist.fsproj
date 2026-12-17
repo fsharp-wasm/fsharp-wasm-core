@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Vec.fs" />
+    <Compile Include="IntMap.fs" />
   </ItemGroup>
 </Project>

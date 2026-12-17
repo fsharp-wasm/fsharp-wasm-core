@@ -109,4 +109,147 @@ let sharing =
             Expect.equal (Vec.changed (=) c (Vec.pop (Vec.pop c))) [ 98; 99 ] "two elements fewer"
     ]
 
-let suites = [ vec; sharing ]
+/// A diff as plain data: `Diff` has no equality, and what a test compares is the key and what happened to it.
+let private show (d: (int * Diff<int>) list) : (int * string) list =
+    d |> List.map (fun (k, x) -> k, (match x with Added v -> sprintf "+%d" v | Removed v -> sprintf "-%d" v | Changed(a, b) -> sprintf "%d>%d" a b))
+
+/// What `diff` must say about two sets of bindings, worked out the plain way.
+let private expectedDiff (a: System.Collections.Generic.Dictionary<int, int>) (b: System.Collections.Generic.Dictionary<int, int>) : (int * string) list =
+    let keys = Seq.append a.Keys b.Keys |> Seq.distinct |> Seq.sort |> Seq.toList
+    [ for k in keys do
+        match a.ContainsKey k, b.ContainsKey k with
+        | true, false -> yield k, sprintf "-%d" a.[k]
+        | false, true -> yield k, sprintf "+%d" b.[k]
+        | true, true when a.[k] <> b.[k] -> yield k, sprintf "%d>%d" a.[k] b.[k]
+        | _ -> () ]
+
+let private sortedBindings (m: System.Collections.Generic.Dictionary<int, int>) : (int * int) list =
+    m |> Seq.map (fun kv -> kv.Key, kv.Value) |> Seq.sortBy fst |> Seq.toList
+
+let private ofKeys (keys: int[]) : IntMap<int> = Array.fold (fun m k -> IntMap.add k (k * 2) m) IntMap.empty keys
+
+let intMap =
+    testList "Persist.IntMap" [
+        testCase "an empty map has nothing in it" <| fun () ->
+            Expect.equal (IntMap.count IntMap.empty<int>) 0 "count"
+            Expect.isTrue (IntMap.isEmpty IntMap.empty<int>) "isEmpty"
+            Expect.equal (IntMap.tryFind 5 IntMap.empty<int>) None "tryFind"
+            Expect.equal (IntMap.toList IntMap.empty<int>) [] "toList"
+        testCase "a key is found at every boundary of the bits: zero, the powers of two, the negatives, the ends of int" <| fun () ->
+            let keys = [| 0; 1; 31; 32; 33; 1023; 1024; 32767; 32768; 65536; 1 <<< 20; 1 <<< 25; 1 <<< 30; -1; -2; -32; -33; System.Int32.MaxValue; System.Int32.MinValue |]
+            let m = ofKeys keys
+            Expect.equal (IntMap.count m) keys.Length "count"
+            for k in keys do Expect.equal (IntMap.tryFind k m) (Some(k * 2)) (sprintf "key %d" k)
+            for k in [ 2; 34; 1025; -3; 12345 ] do Expect.equal (IntMap.tryFind k m) None (sprintf "key %d is not in it" k)
+            Expect.equal (IntMap.toList m |> List.map fst) (keys |> Array.sort |> Array.toList) "toList is by key"
+        testCase "adding a key that is there replaces its value and keeps the count" <| fun () ->
+            let m = IntMap.add 7 700 (ofKeys [| 1; 7; 9 |])
+            Expect.equal (IntMap.count m) 3 "count"
+            Expect.equal (IntMap.find 7 m) 700 "the new value"
+        testCase "a write leaves the map it came from as it was" <| fun () ->
+            let a = ofKeys [| 1; 2; 3; 40; 500 |]
+            let b = IntMap.remove 2 (IntMap.add 3 -3 (IntMap.add 77 77 a))
+            Expect.equal (IntMap.toList a) [ 1, 2; 2, 4; 3, 6; 40, 80; 500, 1000 ] "the old version"
+            Expect.equal (IntMap.toList b) [ 1, 2; 3, -3; 40, 80; 77, 77; 500, 1000 ] "the new one"
+        testCase "removing a key that is not there, and updating one that is not there, give the same map" <| fun () ->
+            let a = ofKeys [| 1; 2; 3; 100 |]
+            Expect.isTrue (obj.ReferenceEquals(IntMap.remove 4 a, a)) "remove"
+            Expect.isTrue (obj.ReferenceEquals(IntMap.update 4 (fun v -> v + 1) a, a)) "update"
+            Expect.equal (IntMap.find 3 (IntMap.update 3 (fun v -> v + 1) a)) 7 "update of a key that is there"
+        testCase "the shape is a function of the keys: the order they came in and what was removed on the way do not show" <| fun () ->
+            let draw = rng 11L
+            let keys = Array.init 3000 (fun _ -> draw 200000 - 100000) |> Array.distinct
+            let shuffled = keys |> Array.sortBy (fun _ -> draw 1000000)
+            let a = ofKeys keys
+            let b = ofKeys shuffled
+            Expect.equal (IntMap.nodes a) (IntMap.nodes b) "the same number of nodes"
+            Expect.equal (show (IntMap.diff (=) a b)) [] "nothing differs"
+            // a map built, then thinned, is the map of what is left
+            let drop = keys |> Array.filter (fun k -> k % 3 = 0)
+            let thinned = Array.fold (fun m k -> IntMap.remove k m) a drop
+            let direct = ofKeys (keys |> Array.filter (fun k -> k % 3 <> 0))
+            Expect.equal (IntMap.count thinned) (IntMap.count direct) "the same count"
+            Expect.equal (IntMap.nodes thinned) (IntMap.nodes direct) "the same number of nodes: a branch left with one leaf is that leaf"
+            Expect.equal (show (IntMap.diff (=) thinned direct)) [] "nothing differs"
+            Expect.equal (IntMap.count (Array.fold (fun m k -> IntMap.remove k m) a keys)) 0 "everything removed: the map is empty"
+        testCase "against random writes and removals: every version keeps the bindings it had" <| fun () ->
+            let draw = rng 23L
+            let model = System.Collections.Generic.Dictionary<int, int>()
+            let mutable m = IntMap.empty<int>
+            let history = ResizeArray<IntMap<int> * (int * int) list>()
+            for step in 1 .. 4000 do
+                let k = draw 600 - 300
+                match draw 10 with
+                | r when r < 6 ->
+                    m <- IntMap.add k step m
+                    model.[k] <- step
+                | r when r < 8 ->
+                    m <- IntMap.remove k m
+                    model.Remove k |> ignore
+                | _ ->
+                    m <- IntMap.update k (fun v -> v + 1) m
+                    if model.ContainsKey k then model.[k] <- model.[k] + 1
+                if step % 200 = 0 then history.Add((m, sortedBindings model))
+            Expect.equal (IntMap.toList m) (sortedBindings model) "the last version"
+            Expect.equal (IntMap.count m) model.Count "its count"
+            for (version, expected) in history do
+                Expect.equal (IntMap.toList version) expected "a version taken earlier is as it was"
+        testCase "fold and iter visit every binding once" <| fun () ->
+            let m = ofKeys (Array.init 2500 (fun i -> i * 7 - 3000))
+            Expect.equal (IntMap.fold (fun s _ v -> s + v) 0 m) (Array.sum (Array.init 2500 (fun i -> (i * 7 - 3000) * 2))) "the sum of the values"
+            let seen = ResizeArray<int>()
+            IntMap.iter (fun k _ -> seen.Add k) m
+            Expect.equal (Seq.sort seen |> Seq.toList) (Array.init 2500 (fun i -> i * 7 - 3000) |> Array.toList) "every key once"
+    ]
+
+let intMapSharing =
+    testList "Persist.IntMap sharing and diff" [
+        testCase "a write to a map of 200 000 ids copies the path and nothing else" <| fun () ->
+            let a = ofKeys (Array.init 200000 id)
+            let b = IntMap.add 123456 -1 a
+            let copied = IntMap.nodes a - IntMap.sharedWith a b
+            Expect.isTrue (copied >= 2 && copied <= 6) (sprintf "the path, %d nodes, was copied" copied)
+            Expect.equal (IntMap.nodes b) (IntMap.nodes a) "the same number of nodes"
+            let c = IntMap.add 200000 1 a
+            Expect.isTrue (IntMap.nodes c - IntMap.sharedWith a c <= 7) "a key that is new copies a path too"
+        testCase "diff names exactly what differs, as the plain comparison does" <| fun () ->
+            let draw = rng 5L
+            for _ in 1 .. 30 do
+                let a = System.Collections.Generic.Dictionary<int, int>()
+                let b = System.Collections.Generic.Dictionary<int, int>()
+                let mutable ma = IntMap.empty<int>
+                let mutable mb = IntMap.empty<int>
+                for _ in 1 .. 200 do
+                    let k = draw 400 - 200
+                    a.[k] <- k
+                    ma <- IntMap.add k k ma
+                mb <- ma
+                for k in a.Keys do b.[k] <- a.[k]
+                for _ in 1 .. 12 do
+                    let k = draw 500 - 250
+                    match draw 3 with
+                    | 0 -> mb <- IntMap.add k (k + 1000) mb; b.[k] <- k + 1000
+                    | 1 -> mb <- IntMap.remove k mb; b.Remove k |> ignore
+                    | _ -> mb <- IntMap.add k k mb; b.[k] <- k
+                Expect.equal (show (IntMap.diff (=) ma mb)) (expectedDiff a b) "the diff of two versions"
+                Expect.equal (show (IntMap.diff (=) mb ma)) (expectedDiff b a) "and the other way round"
+        testCase "diff skips what two versions share: one change in 100 000 compares a few values" <| fun () ->
+            let a = ofKeys (Array.init 100000 id)
+            let b = IntMap.add 54321 -1 a
+            let calls = ref 0
+            let d = IntMap.diff (fun x y -> calls.Value <- calls.Value + 1; x = y) a b
+            Expect.equal (show d) [ 54321, sprintf "%d>%d" (54321 * 2) -1 ] "the one change"
+            Expect.isTrue (calls.Value <= 3) (sprintf "%d comparisons of values, not 100 000" calls.Value)
+            Expect.equal (show (IntMap.diff (=) a a)) [] "a version is the same as itself"
+            Expect.equal (show (IntMap.diff (fun _ _ -> true) a b)) [] "what `equal` says is equal is equal"
+        testCase "diff of a map with an empty one, and with a map that is a lot smaller" <| fun () ->
+            let a = ofKeys [| 1; 2; 3 |]
+            Expect.equal (show (IntMap.diff (=) IntMap.empty a)) [ 1, "+2"; 2, "+4"; 3, "+6" ] "all added"
+            Expect.equal (show (IntMap.diff (=) a IntMap.empty)) [ 1, "-2"; 2, "-4"; 3, "-6" ] "all removed"
+            let big = ofKeys (Array.init 5000 id)
+            let small = ofKeys [| 7 |]
+            Expect.equal (IntMap.diff (=) big small |> List.length) 4999 "a leaf against a whole tree"
+            Expect.equal (IntMap.diff (=) small big |> List.length) 4999 "and the other way round"
+    ]
+
+let suites = [ vec; sharing; intMap; intMapSharing ]

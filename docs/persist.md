@@ -19,6 +19,25 @@ without a lock and without a copy, and a writer pays for one path, not for the w
 `changed` is the reason the structure is here: a state that is a `Vec` can be diffed against the last one it sent, and the work is proportional to what changed, not to what there is. Versions of different
 height are compared element by element (rare: a push that adds a level); an index that only one of the two has counts as changed.
 
+## `IntMap<'T>`
+
+A map from `int` (a node id, a slot) to a value, in a trie that takes five bits of the key at every level from the lowest and keeps only the slots that are used (a bitmap and a packed array: `Leaf`,
+`Branch of bitmap * children`). A leaf sits as high as its key is the only one below that prefix. The shape is a function of the keys only, not of the order they were added in, because a branch that is left
+with one leaf is that leaf (`remove` tidies); that is what lets `diff` compare two versions node by node.
+
+| | |
+| --- | --- |
+| `IntMap.empty`, `ofSeq`, `add`, `update`, `remove` | path copy: at most seven small arrays (four for a million dense ids); `remove` and `update` of a key that is not there give the same object |
+| `IntMap.tryFind`, `find`, `containsKey`, `count` | a loop over the levels, no allocation |
+| `IntMap.fold`, `iter`, `toList` | `fold` and `iter` in the order of the trie; `toList` by key |
+| `IntMap.diff equal older newer` | `(key, Added v | Removed v | Changed(before, after))` by key; a subtree both versions share is skipped without a look |
+| `IntMap.nodes`, `sharedWith` | how many nodes a map has and how many of them two versions share |
+
+Keys are `int`s on purpose: the state tree and the event tree of an application share one dense id space, so a parallel map keyed by the same ids has the same shape for the same keys and the same cost.
+A key of another type is mapped to an id by the program (an interned name, a slot number).
+
+`Map` of the base library is a binary search tree without rebalancing (found by reading `Collections/Map.fs`, 2026-12-17; not measured): ascending keys make it a chain, so it is not what a state of this size should be kept in.
+
 ### Measured (2026-12-17, .NET, 1 000 000 `int`s, Release)
 
 | | `Vec` | `Array.copy` and write |
@@ -31,6 +50,12 @@ The 1 110 bytes are the path (four arrays of at most 32 references plus the unio
 **Not measured:** the allocation under WebAssembly GC (the suite runs there and passes, 214 of 214, but no byte count was taken), `get` against an array, and a vector of structs.
 
 ### Tests
+
+`IntMap` is tested the same way (see below the vector's list): boundary keys (zero, the powers of two, negatives, both ends of `int`), a random history against a `Dictionary` with a snapshot every 200 steps,
+that the shape does not depend on the order of insertion or on what was removed on the way, the sharing after one write to 200 000 ids, `diff` against the plain comparison for 30 random pairs, and that `diff` of one
+change in 100 000 compares at most three values.
+
+The vector's tests:
 
 `tests/FSharp.Wasm.Libs.Tests/PersistTests.fs`: the lengths around the powers of 32, `ofArray`, that a `set` leaves the old version alone, `pop` and the shift of the root, a history of 3 000 random
 `push`/`pop`/`set` steps in which every version keeps the elements it had, `fold`/`iter`, the sharing of a million elements, that a `push` copies only the right-hand edge, and `changed`. They run under .NET and as WebAssembly GC.
