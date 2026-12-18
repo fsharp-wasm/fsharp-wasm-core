@@ -108,3 +108,12 @@ list-tree
 # a node of a tree moves into the group above it and out of its group
 indent-increase
 indent-decrease
+# the shell of a SaaS application: the areas of the navigation (dashboard, customers, plans, settings), signing out, the product's mark, a chart, notifications
+layout-dashboard
+users
+user
+credit-card
+log-out
+cloud
+chart-line
+bell
