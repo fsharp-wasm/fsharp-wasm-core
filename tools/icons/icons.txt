@@ -105,3 +105,6 @@ folder
 folder-plus
 book-open
 list-tree
+# a node of a tree moves into the group above it and out of its group
+indent-increase
+indent-decrease

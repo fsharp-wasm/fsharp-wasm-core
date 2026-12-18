@@ -33,7 +33,7 @@ That is the whole style: an icon is the shapes, nothing else, so a renderer that
 
 ## The set
 
-`Lucide` is the set the platform uses, 97 icons of [Lucide](https://lucide.dev) (ISC; the icons that Lucide took over from Feather are MIT; both are compatible with Apache-2.0, their text is in
+`Lucide` is the set the platform uses, 99 icons of [Lucide](https://lucide.dev) (ISC; the icons that Lucide took over from Feather are MIT; both are compatible with Apache-2.0, their text is in
 `LICENSES/ISC-MIT-lucide.txt` and the notice in `NOTICE`): the kinds of block of a newsletter, acting (plus, close, delete, copy, undo, drag), looking (preview, code, device), saying (check, warning, info)
 and drawing. `Lucide.all` lists them, `Lucide.tryFind "grip-vertical"` finds one by the name Lucide gives it.
 
