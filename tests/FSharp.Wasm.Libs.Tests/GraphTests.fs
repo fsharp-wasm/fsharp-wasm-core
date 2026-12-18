@@ -410,4 +410,69 @@ let timeline =
             Expect.equal (a.Exists id, a.Get(id, "x")) (false, Text "b") "the next one is my own first step, not theirs"
     ]
 
-let suites = [ engine; doc; timeline ]
+let hybridClock =
+    testList "Graph.Stamp (hybrid logical clock)" [
+        testCase "an edit made later by the wall clock wins after hours offline, however many edits the others made meanwhile" <| fun () ->
+            let a = Doc(1)
+            let b = Doc(2)
+            let t0 = Stamp.epoch + 1000000L
+            let now = ref t0
+            a.UseWallClock(fun () -> now.Value)
+            b.UseWallClock(fun () -> now.Value)
+            let mutable id = 0
+            let made = a.Edit("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 0.0))
+            b.Apply made.Patch |> ignore
+            let theirs = ResizeArray<Patch>()
+            for i in 1 .. 50 do
+                now.Value <- t0 + int64 i * 1000L
+                theirs.Add (b.Edit("online", fun tx -> tx.Set(id, "x", Num (float i)))).Patch
+            now.Value <- t0 + 3600000L
+            let mine = (a.Edit("offline", fun tx -> tx.Set(id, "x", Num 999.0))).Patch
+            for p in theirs do a.Apply p |> ignore
+            b.Apply mine |> ignore
+            Expect.equal (a.Get(id, "x"), b.Get(id, "x")) (Num 999.0, Num 999.0) "the edit made an hour later wins on both sides"
+        testCase "without a wall clock the stamps only count: the side with more edits behind it wins (a Lamport clock)" <| fun () ->
+            let a = Doc(1)
+            let b = Doc(2)
+            let mutable id = 0
+            let made = a.Edit("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 0.0))
+            b.Apply made.Patch |> ignore
+            let theirs = ResizeArray<Patch>()
+            for i in 1 .. 50 do theirs.Add (b.Edit("online", fun tx -> tx.Set(id, "x", Num (float i)))).Patch
+            let mine = (a.Edit("offline", fun tx -> tx.Set(id, "x", Num 999.0))).Patch
+            for p in theirs do a.Apply p |> ignore
+            b.Apply mine |> ignore
+            Expect.equal (a.Get(id, "x"), b.Get(id, "x")) (Num 50.0, Num 50.0) "both sides agree, on the one with the higher count"
+        testCase "stamps grow when the wall clock stands still or goes back, and say who and when" <| fun () ->
+            let d = Doc(3)
+            let now = ref (Stamp.epoch + 5000L)
+            d.UseWallClock(fun () -> now.Value)
+            let mutable id = 0
+            d.Edit("make", fun tx -> id <- tx.Create "Thing") |> ignore
+            let stamps = ResizeArray<int64>()
+            for i in 1 .. 5000 do
+                if i = 2500 then now.Value <- Stamp.epoch + 1000L
+                match (d.Edit("set", fun tx -> tx.Set(id, "x", Num (float i)))).Patch.Ops with
+                | [ Set (_, _, _, s) ] -> stamps.Add s
+                | _ -> ()
+            Expect.equal stamps.Count 5000 "five thousand stamps"
+            let mutable growing = true
+            for i in 1 .. stamps.Count - 1 do
+                if stamps.[i] <= stamps.[i - 1] then growing <- false
+            Expect.isTrue growing "strictly growing, also across the second the wall clock went back"
+            Expect.equal (Stamp.actor stamps.[0]) 3 "the actor"
+            Expect.equal (Stamp.unixMs (Stamp.clock stamps.[0])) (Stamp.epoch + 5000L) "the wall time, to the millisecond, while the clock follows it"
+        testCase "the clock moves past a stamp it has seen from a later time than its own" <| fun () ->
+            let a = Doc(1)
+            let b = Doc(2)
+            a.UseWallClock(fun () -> Stamp.epoch + 900000L)
+            b.UseWallClock(fun () -> Stamp.epoch + 100000L)
+            let mutable id = 0
+            let made = a.Edit("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 1.0))
+            b.Apply made.Patch |> ignore
+            let mine = (b.Edit("after", fun tx -> tx.Set(id, "x", Num 2.0))).Patch
+            a.Apply mine |> ignore
+            Expect.equal (a.Get(id, "x"), b.Get(id, "x")) (Num 2.0, Num 2.0) "an edit made after seeing the other is after it, though the wall clock of b is behind"
+    ]
+
+let suites = [ engine; doc; timeline; hybridClock ]

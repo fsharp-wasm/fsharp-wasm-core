@@ -72,6 +72,25 @@ What is not decided: whether the stamp stays a Lamport clock (`clock * 1024 + ac
 the people who stayed online win over later ones, which a hybrid clock does not); whether `Doc` on `Persist` is fast enough for accounting (a benchmark before and after decides it, not an assumption), and how far a sequence CRDT list (`Insert` after an item) and GGBP's
 index-based `ListMutation` can be mapped one to the other (the schema map needs a test with random patches both ways, as the GGBP codec has).
 
+### What Ghost has, and what stays (the union, nothing lost)
+
+Inventory of the backend's `Ghost` and `Protocol` (read from the code, 2026-12-18) against `Graph`, as `consolidation.md` asks for (step 1). A feature that only one side has is carried over; no innovation
+of Ghost is dropped.
+
+| Ghost / GGBP has | `Graph` today | What happens |
+|---|---|---|
+| nodes with a version counter and a lifecycle `Clean → Pending → Committed` | stamps per field, no lifecycle | **kept**: the lifecycle becomes the state of an outbox entry (pending, sent, acknowledged) in `Persist` beside the document |
+| `signal` marks a node and all its transitive dependents dirty (explicit dependency edges) | the engine discovers dependencies by what a calc reads | **both kept**: reads stay automatic; explicit edges are `Ref` fields, and "dirty down the edges" is a calc over them |
+| `currentDirtyPatch`: the dirty nodes as one patch | `Doc.Edit` returns the patch of the step | kept: the outbox collects the patches of the steps not yet acknowledged and compacts them (notes 02, 03) |
+| transactions: `commit`, `handleAck`, `handleNack` with a rollback patch | every patch has an inverse (`Applied.Inverse`) | **kept and simpler**: a nack applies the inverse of the pending patch; the transaction id is the outbox entry's key |
+| sync modes: optimistic, pessimistic, eventual; retries, timeouts, a transport | none | **kept** as the policy of the outbox (a union, as in `SyncMode`/`SyncConfig`), with the transport as an interface |
+| `SubscriptionManager`: callbacks by path pattern, notified with the patch | calcs and `Live` rows depend on what they read; no patch subscription | **kept**: a subscription is a filter over the patch stream (path pattern), used by widgets and agents; it sits on the engine's flush |
+| attributes `Checkpoint`, `EdgeOnly`, `ClientOk`, `WasmEntry`, `GhostIgnore` | none | **kept** as they are: they classify code for the compiler and the edge host, not data |
+| GGBP: magic, version, `ModelVersion`, `FieldMap`/`RecordMap`, `WasmType`, `PatchOp`s, `FullResync`, `Ack`, `Nack`, `Ping` | the patches of `Graph` have names, atoms and stamps | **kept as the wire**: a codec from `Graph` patches to GGBP frames (field name ↔ `FieldIndex` by the schema map), `FullResync` is a snapshot of the state tree |
+
+What `Ghost` lacks and `Graph` has: undo per actor, merge by stamp, ordered lists, maps, columns, derived data. So the union is Ghost's lifecycle, transport and subscriptions on the model of `Graph`; the
+tests of Ghost (`GhostTodo`, the codec's 2000 random patches) move over first and are the characterisation.
+
 ## 4. The order: every step ships its block and its first consumers
 
 Each step is done under .NET and as WebAssembly GC, with the tests of both copies as characterisation (steps 2 and 3 of `consolidation.md`), and each is checked by `docs/stack-map.md` of the compiler

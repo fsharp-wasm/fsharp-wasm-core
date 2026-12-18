@@ -26,12 +26,22 @@ module Atom =
         | Text s -> s
         | Ref id -> "#" + string id
 
-/// The order of two edits of the same field: the later one wins, and of two at the same time the one of the higher actor.  A stamp is a clock that every actor moves forward past what it has seen (a
-/// Lamport clock), and the actor.  `none` is "not stamped yet": the graph stamps the edit when it takes it.
+/// The order of two edits of the same field: the later one wins, and of two at the same time the one of the higher actor.  A stamp is a hybrid logical clock and the actor.  The clock follows the wall
+/// time when there is one (milliseconds since 2026-01-01, shifted by 12 bits for a counter), so that an edit made later by the clock on the wall wins also after hours without a connection, and it moves
+/// past every stamp it has seen, so that an edit never gets an earlier stamp than what it was made after.  Without a wall time the clock only counts, which is a Lamport clock.  The counter carries into
+/// the milliseconds, so it never runs out.  `none` is "not stamped yet": the graph stamps the edit when it takes it.
 module Stamp =
     let none : int64 = 0L
-    let make (clock: int) (actor: int) : int64 = int64 clock * 1024L + int64 actor
-    let clock (s: int64) : int = int (s / 1024L)
+    /// 2026-01-01T00:00:00Z in milliseconds since 1970: 41 bits of milliseconds last until 2095.
+    let epoch : int64 = 1767225600000L
+    /// The clock of a wall time given in milliseconds since 1970 (the counter is zero).
+    let ofUnixMs (ms: int64) : int64 = (ms - epoch) <<< 12
+    /// The wall time of a clock, in milliseconds since 1970 (as far as the clock follows one).
+    let unixMs (clock: int64) : int64 = (clock >>> 12) + epoch
+    /// The clock that follows `last` when the wall clock reads `wall` (a clock, see `ofUnixMs`): the wall clock when it is ahead, otherwise one more than `last`.
+    let next (wall: int64) (last: int64) : int64 = if wall > last then wall else last + 1L
+    let make (clock: int64) (actor: int) : int64 = clock * 1024L + int64 actor
+    let clock (s: int64) : int64 = s / 1024L
     let actor (s: int64) : int = int (s % 1024L)
 
 /// One edit of the graph.  Every edit is data: it can be written down, sent and applied again, and its inverse is made when it is applied (the graph knows what it replaced).
@@ -87,8 +97,10 @@ type Applied = { Patch: Patch; Inverse: Patch; Flushed: Flushed }
 type Doc(actor: int) =
     let engine = Engine()
     let nodes = Dictionary<int, NodeState>()
-    let mutable clock = 0
+    let mutable clock = 0L
     let mutable counter = 0
+    /// the wall time in milliseconds since 1970, or 0 when there is none (the clock then only counts)
+    let mutable wall : unit -> int64 = fun () -> 0L
 
     let atoms () : Source<Atom> = Source<Atom>(engine, Nil, Atom.same)
     let counts () : Source<int> = Source<int>(engine, 0, Same.int)
@@ -152,7 +164,8 @@ type Doc(actor: int) =
             c
 
     let tick () : int64 =
-        clock <- clock + 1
+        let ms = wall ()
+        clock <- Stamp.next (if ms = 0L then 0L else Stamp.ofUnixMs ms) clock
         Stamp.make clock actor
 
     /// The clock moves past every stamp it has seen; an edit that is not stamped yet gets the next one.
@@ -379,6 +392,10 @@ type Doc(actor: int) =
 
     /// Apply a patch (a patch made elsewhere, or an inverse): its edits in order, then one flush.  An edit that is not stamped is stamped now; an edit of a stamp that lost against a later one
     /// changes nothing.  The answer has the patch as it was taken, with every edit stamped: what another place needs to take the same step.
+    /// Let the stamps follow a wall clock (milliseconds since 1970, `Date.now` in a browser, the host's clock on an edge): what is edited later by that clock wins, also after a long time without a
+    /// connection.  Without one the stamps only count.
+    member _.UseWallClock(now: unit -> int64) : unit = wall <- now
+
     member _.Apply(patch: Patch) : Applied =
         let taken = ResizeArray<Op>()
         let inverse = ResizeArray<Op>()

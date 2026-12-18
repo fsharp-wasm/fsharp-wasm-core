@@ -35,3 +35,6 @@ once already (JSON: the backend and the newsletter each had a parser; `FSharp.Wa
 | colour maths and WCAG contrast | `FSharp.Math` / `Theme` of fsharp-wasm-graphics, and `FSharp.Wasm.Ui.Color` | **suspected**, not measured: inventory first (step 1), then the tests that run on both |
 | typed CSS values | `Browser.Css` of fsharp-wasm-runtime and `FSharp.Wasm.Ui.Style` | **suspected**, runtime issue 2 |
 | GGBP encoding | `FSharp.Wasm.Protocol` (.NET) and `FSharp.Wasm.Server` (portable) | deliberate: one checks the other (2000 random patches, byte for byte) |
+| the description of a change to a document | `Edit` (path operations), `Graph` patches (stamped field operations), GGBP `PatchOp` | **found 2026-12-18**, measured in `data-layer.md`: `Graph` is the model, GGBP its wire, `Edit` the tree view; the union with `Ghost` is inventoried there |
+| an engine for derived data | `Graph.Engine` and `Ghost.DependencyGraph` (with `ShadowManager`'s dirty propagation) | **found**: reads are discovered by the engine, explicit edges stay as `Ref` fields; Ghost's tests are the characterisation |
+| an event log | `Graph.Timeline`'s tape, `Workflow.Ledger`, the SCADA historian | **partly merged**: `Persist.Journal` exists and `Timeline` is on it; the workflow ledger and the SCADA journal follow |
