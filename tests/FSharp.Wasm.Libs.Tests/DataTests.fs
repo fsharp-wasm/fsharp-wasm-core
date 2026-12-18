@@ -91,4 +91,80 @@ let json =
             Expect.equal (Json.listOf "nope" v) [] "no list"
     ]
 
-let suites : Test list = [ numbers; json ]
+let private usd (minor: int64) = Money.ofMinor Currency.usd minor
+let private minors (xs: Money list) = xs |> List.map (fun m -> m.Minor)
+
+let money =
+    testList "Money" [
+        testCase "amounts of one currency add and subtract; two currencies are an error and nothing is mixed" <| fun () ->
+            Expect.equal (Money.add (usd 150L) (usd 275L)) (Ok (usd 425L)) "add"
+            Expect.equal (Money.sub (usd 150L) (usd 275L)) (Ok (usd -125L)) "subtract"
+            Expect.isTrue (match Money.add (usd 1L) (Money.ofMinor Currency.eur 1L) with Error _ -> true | Ok _ -> false) "USD and EUR"
+            Expect.equal (Money.sum Currency.usd [ usd 1L; usd 2L; usd 3L ]) (Ok (usd 6L)) "sum"
+            Expect.equal (Money.sum Currency.usd []) (Ok (usd 0L)) "the sum of nothing is zero of the currency"
+            Expect.equal (Money.compare (usd 5L) (usd 7L)) (Ok -1) "compare"
+        testCase "ofMajor uses the digits of the currency: dollars, yen and dinars" <| fun () ->
+            Expect.equal (Money.ofMajor Currency.usd 12L).Minor 1200L "USD"
+            Expect.equal (Money.ofMajor Currency.jpy 12L).Minor 12L "JPY has no minor unit"
+            Expect.equal (Money.ofMajor Currency.kwd 12L).Minor 12000L "KWD has three"
+        testCase "every rounding mode on the halves and around them, for both signs" <| fun () ->
+            // 1/2, 3/2 and 5/2 of a cent are the halves; 24/10 and 26/10 are not
+            let at (rounding: Rounding) (num: int64) = (Money.scale rounding num 10L (usd 1L)).Minor, (Money.scale rounding num 10L (usd -1L)).Minor
+            Expect.equal (at Rounding.Down 5L) (0L, 0L) "down, half"
+            Expect.equal (at Rounding.Up 5L) (1L, -1L) "up, half"
+            Expect.equal (at Rounding.HalfUp 5L) (1L, -1L) "half up, half goes away from zero"
+            Expect.equal (at Rounding.HalfEven 5L) (0L, 0L) "half even: 0.5 goes to 0"
+            Expect.equal ((Money.scale Rounding.HalfEven 15L 10L (usd 1L)).Minor, (Money.scale Rounding.HalfEven 25L 10L (usd 1L)).Minor) (2L, 2L) "1.5 and 2.5 go to 2"
+            Expect.equal ((Money.scale Rounding.HalfEven 35L 10L (usd 1L)).Minor, (Money.scale Rounding.HalfEven 35L 10L (usd -1L)).Minor) (4L, -4L) "3.5 goes to 4"
+            Expect.equal (at Rounding.HalfUp 4L, at Rounding.HalfUp 6L) ((0L, 0L), (1L, -1L)) "not a half: the nearest"
+            Expect.equal ((Money.scale Rounding.Down 26L 10L (usd 100L)).Minor, (Money.scale Rounding.Up 24L 10L (usd 100L)).Minor) (260L, 240L) "whole results are exact in every mode"
+        testCase "a percentage in basis points: tax and discount" <| fun () ->
+            Expect.equal (Money.percent 1900 Rounding.HalfUp (usd 1999L)).Minor 380L "19 % of $19.99 is $3.80 (379.81 cents)"
+            Expect.equal (Money.percent 825 Rounding.HalfEven (usd 10000L)).Minor 825L "8.25 % of $100"
+            Expect.equal (Money.percent 825 Rounding.Down (usd 10001L)).Minor 825L "8.25 % of $100.01, down"
+            Expect.equal (Money.percent -1000 Rounding.HalfUp (usd 5000L)).Minor -500L "a discount is a negative share"
+            Expect.equal (Money.times 3L (usd 1999L)).Minor 5997L "a price times a quantity"
+        testCase "allocate adds up to exactly the amount, whatever the weights" <| fun () ->
+            Expect.equal (minors (Money.allocate [ 1; 1; 1 ] (usd 100L))) [ 34L; 33L; 33L ] "a hundred cents in three"
+            Expect.equal (minors (Money.allocate [ 70; 30 ] (usd 1000L))) [ 700L; 300L ] "70/30"
+            Expect.equal (minors (Money.allocate [ 1; 1; 1 ] (usd -100L))) [ -34L; -33L; -33L ] "a negative amount"
+            Expect.equal (minors (Money.allocate [ 0; 5 ] (usd 7L))) [ 0L; 7L ] "a zero weight gets nothing"
+            Expect.equal (minors (Money.allocate [] (usd 7L))) [ 7L ] "no weights: not split"
+            let mutable x = 12345L
+            let draw (n: int) = x <- (x * 6364136223846793005L + 1442695040888963407L) &&& 0x7FFFFFFFFFFFFFFFL; int ((x >>> 33) % int64 n)
+            for _ in 1 .. 300 do
+                let amount = int64 (draw 2000000) - 1000000L
+                let weights = [ for _ in 0 .. draw 6 -> draw 50 ] |> List.map (fun w -> w + 1)
+                let parts = Money.allocate weights (usd amount)
+                Expect.equal (parts |> List.sumBy (fun p -> p.Minor)) amount (sprintf "%d in %d parts adds up" amount weights.Length)
+                Expect.equal parts.Length weights.Length "one part per weight"
+        testCase "format is exact, grouped and the same everywhere; a float would not be" <| fun () ->
+            Expect.equal (Money.format (usd 123450L)) "$1,234.50" "grouped"
+            Expect.equal (Money.format (usd -300L)) "-$3.00" "negative"
+            Expect.equal (Money.format (usd 5L)) "$0.05" "less than a dollar"
+            Expect.equal (Money.format (usd 9007199254740993L)) "$90,071,992,547,409.93" "beyond what a double holds"
+            Expect.equal (Money.format (Money.ofMinor Currency.jpy 1200L)) "¥1,200" "no decimals"
+            Expect.equal (Money.format (Money.ofMinor Currency.kwd 12005L)) "KD 12.005" "three decimals"
+            Expect.equal (Money.formatCode (usd 123450L)) "1,234.50 USD" "with the code"
+        testCase "compact truncates, never rounds up" <| fun () ->
+            Expect.equal (Money.compact (usd 84299L)) "$842" "under a thousand"
+            Expect.equal (Money.compact (usd 1249999L)) "$12.4k" "thousands"
+            Expect.equal (Money.compact (usd 129999999L)) "$1.2M" "millions"
+            Expect.equal (Money.compact (usd -1000000L)) "-$10k" "negative, a whole thousand"
+        testCase "parse reads what format writes, and refuses what is not an amount" <| fun () ->
+            let mutable x = 99L
+            let draw (n: int) = x <- (x * 6364136223846793005L + 1442695040888963407L) &&& 0x7FFFFFFFFFFFFFFFL; int ((x >>> 33) % int64 n)
+            for _ in 1 .. 200 do
+                let m = usd (int64 (draw 2000000000) - 1000000000L)
+                Expect.equal (Money.parse Currency.usd (Money.format m)) (Some m) (Money.format m)
+                Expect.equal (Money.parse Currency.usd (Money.formatCode m)) (Some m) (Money.formatCode m)
+            Expect.equal (Money.parse Currency.usd "12") (Some (usd 1200L)) "whole"
+            Expect.equal (Money.parse Currency.usd "12.5") (Some (usd 1250L)) "one decimal"
+            Expect.equal (Money.parse Currency.usd "(3.00)") (Some (usd -300L)) "accountant's negative"
+            Expect.equal (Money.parse Currency.jpy "¥1,200") (Some (Money.ofMinor Currency.jpy 1200L)) "yen"
+            for bad in [ ""; "abc"; "1.234"; "1..2"; "$"; "12.5.1"; "1,2,x" ] do
+                Expect.equal (Money.parse Currency.usd bad) None ("not an amount: " + bad)
+            Expect.equal (Money.parse Currency.jpy "12.5") None "yen has no decimals"
+    ]
+
+let suites : Test list = [ numbers; json; money ]
