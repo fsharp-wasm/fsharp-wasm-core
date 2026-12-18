@@ -100,3 +100,8 @@ text-cursor-input
 square-check
 rectangle-horizontal
 separator-horizontal
+# the tree of projects of an application (the accounting workbench): a group, a new group, a project's books, the chart of accounts
+folder
+folder-plus
+book-open
+list-tree
