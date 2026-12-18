@@ -1,6 +1,7 @@
 namespace FSharp.Wasm.Graph
 
 open System.Collections.Generic
+open FSharp.Wasm.Persist
 
 /// One step on the tape: what was done, by whom, the patch that undoes it, and what the engine did for it (how many calcs it reached, ran, and how many it left alone because they came out the same).
 type Entry =
@@ -13,19 +14,32 @@ type Entry =
       Inverse: Patch
       Flushed: Flushed }
 
+module internal Touched =
+    /// The node an edit is about.
+    let node (op: Op) : int =
+        match op with
+        | Create(id, _) | Delete id | Revive id | Set(id, _, _, _) | Put(id, _, _, _, _) | Insert(id, _, _, _, _) | Drop(id, _, _) | Restore(id, _, _)
+        | Append(id, _, _) | Truncate(id, _, _) | Write(id, _, _, _) -> id
+
 /// The history of a `Doc` for one actor: every step is on the tape, the steps of this actor can be undone and done again (an undo is a new edit that restores what the step replaced, so it
 /// travels like any other), and the steps that arrive from elsewhere are on the tape and leave the undo alone.
 type Timeline(doc: Doc) =
-    let tape = ResizeArray<Entry>()
+    /// every step in the order it happened, with a chain through the steps of each node: a persistent journal, so that a reader's version of the tape is frozen and costs nothing to take
+    let mutable tape : Journal<Entry> = Journal.empty
     /// the patch that takes a step of this actor back, and the label of the step: what the tape says of an undo and of a redo
     let undo = Stack<Patch * string>()
     let redo = Stack<Patch * string>()
 
     let record (label: string) (remote: bool) (a: Applied) : unit =
-        tape.Add { Number = tape.Count + 1; Label = label; Actor = a.Patch.Actor; Remote = remote; Patch = a.Patch; Inverse = a.Inverse; Flushed = a.Flushed }
+        let entry = { Number = Journal.count tape + 1; Label = label; Actor = a.Patch.Actor; Remote = remote; Patch = a.Patch; Inverse = a.Inverse; Flushed = a.Flushed }
+        tape <- Journal.append (a.Patch.Ops |> List.map Touched.node) entry tape
 
     member _.Doc : Doc = doc
-    member _.Tape : Entry[] = tape.ToArray()
+    member _.Tape : Entry[] = Journal.toArray tape
+    /// The tape as it is now, as a value: it does not change when steps are added, and taking it copies nothing.
+    member _.Journal : Journal<Entry> = tape
+    /// The steps that touched a node (an undo of one, and a step from elsewhere, are among them), the newest first: what happened to this node, without reading the whole tape.
+    member _.HistoryOf(node: int) : Entry list = Journal.chain node tape
     member _.CanUndo : bool = undo.Count > 0
     member _.CanRedo : bool = redo.Count > 0
 

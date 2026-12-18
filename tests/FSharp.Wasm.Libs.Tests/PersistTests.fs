@@ -252,4 +252,40 @@ let intMapSharing =
             Expect.equal (IntMap.diff (=) small big |> List.length) 4999 "and the other way round"
     ]
 
-let suites = [ vec; sharing; intMap; intMapSharing ]
+let journal =
+    testList "Persist.Journal" [
+        testCase "events are in the order they happened, and a key's chain has only its own, the newest first" <| fun () ->
+            let j = Journal.empty |> Journal.append [ 1 ] "a" |> Journal.append [ 2 ] "b" |> Journal.append [ 1; 2 ] "c" |> Journal.append [] "d" |> Journal.append [ 1; 1 ] "e"
+            Expect.equal (Journal.toArray j) [| "a"; "b"; "c"; "d"; "e" |] "the tape"
+            Expect.equal (Journal.count j) 5 "five events"
+            Expect.equal (Journal.chain 1 j) [ "e"; "c"; "a" ] "key 1 (a key given twice counts once)"
+            Expect.equal (Journal.chain 2 j) [ "c"; "b" ] "key 2"
+            Expect.equal (Journal.chain 3 j) [] "a key that never happened"
+            Expect.equal (Journal.latest 2 j, Journal.latest 3 j) (Some "c", None) "the newest of a key"
+            Expect.equal (Journal.countOf 1 j) 3 "how many"
+            Expect.equal (Journal.since 3 j) [| "d"; "e" |] "what a reader that has seen three has yet to see"
+            Expect.equal (Journal.since 9 j) [||] "nothing past the end"
+        testCase "a version a reader holds does not change when the writer appends" <| fun () ->
+            let a = Journal.empty |> Journal.append [ 7 ] 1 |> Journal.append [ 7 ] 2
+            let b = a |> Journal.append [ 7 ] 3
+            Expect.equal (Journal.toArray a) [| 1; 2 |] "the reader's version"
+            Expect.equal (Journal.chain 7 a) [ 2; 1 ] "its chain"
+            Expect.equal (Journal.toArray b) [| 1; 2; 3 |] "the writer's"
+        testCase "a chain against a plain list of events, over thousands of events and many keys" <| fun () ->
+            let draw = rng 77L
+            let mutable j = Journal.empty
+            let all = ResizeArray<int * int list>()
+            for n in 0 .. 3999 do
+                let keys = [ for _ in 0 .. draw 3 -> draw 40 ]
+                j <- Journal.append keys n j
+                all.Add((n, List.distinct keys))
+            for k in 0 .. 39 do
+                let expected = all |> Seq.filter (fun (_, ks) -> List.contains k ks) |> Seq.map fst |> Seq.rev |> List.ofSeq
+                Expect.equal (Journal.chain k j) expected $"key {k}"
+        testCase "a version taken after 100 000 appends shares what it did not write" <| fun () ->
+            let big = Seq.fold (fun j n -> Journal.append [ n % 100 ] n j) Journal.empty (seq { 0 .. 99999 })
+            let next = Journal.append [ 5 ] -1 big
+            Expect.isTrue (Journal.sharedWith big next >= Vec.leafCount big.Slots - 1) "all leaves but the last are the same objects"
+    ]
+
+let suites = [ vec; sharing; intMap; intMapSharing; journal ]

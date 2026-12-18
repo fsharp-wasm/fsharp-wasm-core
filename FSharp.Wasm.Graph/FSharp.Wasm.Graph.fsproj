@@ -16,6 +16,7 @@
   <!-- the base library (Dictionary, HashSet): a program that compiles this has it first in its compile list -->
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Persist/FSharp.Wasm.Persist.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Engine.fs" />

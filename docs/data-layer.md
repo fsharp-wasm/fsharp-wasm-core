@@ -18,32 +18,58 @@ So there are **three ways to describe a change to a document** (`Edit`, `Graph` 
 three event logs**, and a persistent library that nobody uses. The split follows the repositories, not any need: the workflow editor, built the same day, took `Edit` because it was the one at hand, and
 nothing said that `Graph` was meant to be the model. That is the failure §14 of the compiler's `AGENTS.md` names.
 
-## 2. What the notes ask for, and where each part lands
+## 2. The nine notes, and the rule that the later one wins
 
-| Note | The block | Layer | State |
-|---|---|---|---|
-| 05 | `conflictPolicy { … }`: per field a policy (`LastWriteWins`, `SetUnion`, `NumericDelta`, custom), invariants over the merged node, outcomes `Accept` / `AutoFix` / `Unresolved` / `DeferToAgent`, the same rules client and edge | on `Graph` ops (`MergeDsl`) | new; `Graph` has last-writer-wins by stamp and nothing more |
-| 06 | state kept pure; a parallel event and conflict tree on the same dense node ids; per-node chains of events in one arena; subtree dirty masks; a second wire channel for events | state = `Persist.IntMap`; events = a `Journal` in `Persist`; the channel byte in GGBP | new, small |
-| 07 | columnar index over node ids (`dataIndex { … }`), graph topology as CSR, bitsets, spatial grid, unit-checked queries | `Frame` columns (`Graph` already has `Column` fields: `Append`, `Write`); tensors in `fsharp-wasm-sci` | new; the README of `sci` says "not started" |
-| 08 | no SIMD on GC arrays; **intents** (`(State, Intent) -> (State, Events)`), event-sourced, not copy-on-write | already how `Edit` ops and `Graph` patches work: every action is data | decided in the code; an application writes its intent type on top |
-| 09 | a persistent radix tree for state and events; `ref.eq` skips shared branches; one `WorldSnapshot` of the roots handed to a worker or an agent; paged columns in linear memory | `Persist.Vec` and `IntMap` are this tree; `WorldSnapshot` is a record of roots; paged columns need linear memory | half exists |
+The notes `_NEXT_edge-ghost-enhancement-01…09` are one conversation. The maintainer's rule for reading them (2026-12-18): **the later the idea, the better; a later note replaces an earlier one where they differ.**
+What stands, note by note, and who replaced what:
 
-Checked today: the compiler's `src/` has no `v128` anywhere, so the SIMD of note 08 and the paged linear-memory columns of note 09 need compiler work first (section 4, step 8); the note's remark that GC
-arrays cannot be read with SIMD is its own claim, not tested here.
+| Note | What it set | Replaced by |
+|---|---|---|
+| 01 | the topology: client UI (canvas, TEA) ↔ edge actor (canonical state, GGBP broadcast, fast tool calls) ↔ Claude managed agents (through MCP tools and webhooks) ↔ heavy compute off the edge; the 5–10 ms edge CPU budget, async I/O, queues | stands: nothing later contradicts it |
+| 02 | GGBP is server-to-client only; the client needs a persistent outbox (IndexedDB/OPFS) with a base revision, coalescing of redundant operations, and rebase by intents or per-field clocks; no separate agent service | the clock and rebase rules are settled in 04/05; the outbox stands |
+| 03 | ring buffers on both sides, snapshot initialisation, compaction on wrap-around, semantic mutations (intents and field patches), not byte offsets | the **ring buffer** survives as the arena of events and audit (06, 09); compaction by policy per field (04, 05); state itself is not a ring but a persistent tree (09) |
+| 04 | a schema-aware data layer with a policy per field and subtree; a four-stage reconciliation worker (causal check, policy, unresolved conflicts shown by the widget, audit); the flow of an offline reconnect; chunks of 250 mutations per tick | `ConflictPolicy` as a plain union and `NodeState.Conflicted` **inside** the tree → the `conflictPolicy` DSL (05) and a conflict tree **beside** the state (06) |
+| 05 | `conflictPolicy { … }`: built-in policies (`LastWriteWins`, `SetUnion`, `NumericDelta`), custom ones, invariants over the merged node, outcomes `Accept` / `AutoFix` / `Unresolved` / `DeferToAgent`, rules compiled to a flat table indexed by (type, field), the same on client and edge | stands (the newest word on merging) |
+| 06 | state stays pure; a parallel **event and conflict tree** on the same dense node ids; events in one arena with a chain per node; dirty bitmask per subtree; two channels on one socket (state patches, event/conflict frames) | stands; the arena is made persistent by 09 |
+| 07 | a columnar index over node ids (`dataIndex { … }`), topology as CSR, bitsets, a spatial grid, unit-checked vectorised queries; agents ask the index and get node ids, not the whole graph | stands |
+| 08 | no SIMD on GC arrays; **agentic functional** (intents, `(State, Intent) -> (State, Events)`, persistent and event-sourced) and not copy-on-write | stands |
+| 09 | a persistent 32-way radix tree for state and for events (`ref.eq` skips shared branches), paged columns in linear memory, one `WorldSnapshot` of the roots handed to workers and agents, a ring arena for audit | stands (the newest word on memory) |
+
+So the design is 09's, with 08's intents, 07's index, 06's two trees, 05's merge DSL, and 01's topology and 02's outbox around it.
+
+Where each block lands in the code (checked today):
+
+| Block | Layer | State |
+|---|---|---|
+| persistent radix tree (state, events) | `Persist.Vec` and `Persist.IntMap` | exists, 32-way, path copying, diff that skips shared subtrees |
+| the event arena with a chain per node | `Persist.Journal` | **added 2026-12-18** (this change); first consumer `Graph.Timeline` |
+| `WorldSnapshot` (the roots of state, events and index) | a record in `Graph` | new, small |
+| state kept apart from stamps, chains and conflicts | `Graph.Doc` keeps a stamp inside every register today; the later notes put it in the event tree | decision in section 3 |
+| `conflictPolicy` DSL | `Graph` (`MergeDsl`) | new; `Graph` has last-writer-wins by stamp and nothing more |
+| columnar index over node ids | `Frame` columns (`Graph` has `Column` fields already: `Append`, `Write`), tensors in `fsharp-wasm-sci` | new; the README of `sci` says "not started" |
+| intents | the application's `Msg` (the TEA loop of `FSharp.Graphics.Tea`) turned into a `Doc` patch | exists as a pattern; `Edit` ops and `Graph` patches are already data |
+| client outbox, rebase, audit | `Persist` + the runtime's storage glue (IndexedDB/OPFS) + backend `Ghost` | new |
+| edge actor, GGBP broadcast | `FSharp.Wasm.Actors`, `fsharp-wasm-edge`, backend `Protocol` | exists in parts; nothing runs on a Durable Object yet |
+
+Checked today: the compiler's `src/` has no `v128` anywhere, so the SIMD and the paged linear-memory columns of note 09 need compiler work first (section 4, step 8); the remark that GC arrays cannot be
+read with SIMD is the notes' own claim, not tested here.
 
 ## 3. The decision proposed
 
-1. **One model: `Graph.Doc` is the document of every application.** Nodes, fields, stamped operations and patches, the engine for what is derived, `Timeline` for undo per actor.
+1. **One model: `Graph.Doc` is the document of every application.** Nodes, fields, operations and patches, the engine for what is derived, `Timeline` for undo per actor. Following 06 and 09 the
+   values are the **state tree** and the stamps, the chains of events and the conflicts are a **parallel meta tree** on the same node ids; today a stamp lives inside every register, and that is what moves.
 2. **GGBP is the wire encoding of `Graph` patches**, not a second model: the schema map (`FieldMap`: field name to `FieldIndex`, `WasmType`) is the dictionary between the two. `Ghost`'s node graph, dependency graph and shadow
    manager are an inventory item (consolidation step 1) and go once `Graph.Engine` and the patches do what they did, with the characterisation tests moved over.
 3. **`Edit` stays as the tree view of a `Doc`**: a tree of items is a list field of `Ref`s; `Insert`, `Remove`, `Move`, `Replace` and `drop` stay the editors' vocabulary (a drag ends in one), and their history is
    `Timeline`. The editors keep their code and gain offline, merge and the wire.
 4. **State sits in `Persist`**, so that a snapshot of the whole document is one reference (`WorldSnapshot`), a worker or an agent reads it frozen while the writer goes on, and a diff skips every shared subtree.
 5. **There is one `Journal`** (append-only, persistent, a chain per key) for the tape of `Timeline`, the run log and leases of the workflow engine, the SCADA alarm journal and historian, and the shop's outbox.
-6. **Merge rules are a DSL on `Graph`'s operations** (`conflictPolicy`), written beside the schema, run by the client and by the edge.
+6. **Merge rules are a DSL on `Graph`'s operations** (`conflictPolicy`, note 05), written beside the schema, run by the client and by the edge; `DeferToAgent` is how an agent of the shop or of an editor
+   is asked, with the fallback shown to the user meanwhile.
 7. **Derived tables come from `Frame`/`Live` over the `Doc`'s columns**: the SaaS data view, the cockpit tables, accounting's ledger and the shop's catalogue are the same code.
 
-What is not decided: whether `Doc` on `Persist` is fast enough for accounting (a benchmark before and after decides it, not an assumption), and how far a sequence CRDT list (`Insert` after an item) and GGBP's
+What is not decided: whether the stamp stays a Lamport clock (`clock * 1024 + actor`, no wall time) or becomes the hybrid logical clock of notes 04 to 06 (after hours offline a Lamport clock lets the edits of
+the people who stayed online win over later ones, which a hybrid clock does not); whether `Doc` on `Persist` is fast enough for accounting (a benchmark before and after decides it, not an assumption), and how far a sequence CRDT list (`Insert` after an item) and GGBP's
 index-based `ListMutation` can be mapped one to the other (the schema map needs a test with random patches both ways, as the GGBP codec has).
 
 ## 4. The order: every step ships its block and its first consumers
@@ -51,7 +77,7 @@ index-based `ListMutation` can be mapped one to the other (the schema map needs 
 Each step is done under .NET and as WebAssembly GC, with the tests of both copies as characterisation (steps 2 and 3 of `consolidation.md`), and each is checked by `docs/stack-map.md` of the compiler
 repository: the library it adds or moves must show consumers there.
 
-1. **`Persist.Journal`** → consumers: `Timeline`'s tape (today a copy of the whole tape on every read), the workflow `Ledger`. Persist goes from 0 consumers to 2.
+1. **`Persist.Journal`** (done 2026-12-18) → consumers: `Timeline`'s tape (it copied the whole tape on every read; now a frozen value, and `HistoryOf node` follows one node's steps), then the workflow `Ledger` and the SCADA journal.
 2. **`Money` in `Data`** → SaaS's `Money.fs` and accounting's amounts; the shop's prices.
 3. **`Doc` on `Persist` and `Doc.Snapshot`** → accounting (benchmark before and after); then the workflow editor's `Items` as a tree view of a `Doc` (the first editor to move).
 4. **Columnar `Frame`** (typed columns, group-by, join, sort, CSV) → SaaS data view, accounting's ledger, the shop's tables.

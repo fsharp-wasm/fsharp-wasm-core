@@ -368,6 +368,27 @@ let timeline =
             t.Redo() |> ignore
             t.Undo() |> ignore
             Expect.equal (t.Tape |> Array.map (fun e -> e.Label) |> String.concat ",") "make,set x,undo set x,redo set x,undo set x" "not undo undo, and not an undo for a redo"
+        testCase "what happened to a node is its chain on the tape: the steps that touched it, undone ones and steps from elsewhere included, and not the others" <| fun () ->
+            let a = Doc(1)
+            let t = Timeline(a)
+            let mutable x = 0
+            let mutable y = 0
+            t.Do("make", fun tx -> x <- tx.Create "Thing"; y <- tx.Create "Thing") |> ignore
+            t.Do("x one", fun tx -> tx.Set(x, "n", Num 1.0)) |> ignore
+            t.Do("y one", fun tx -> tx.Set(y, "n", Num 1.0)) |> ignore
+            t.Do("x two", fun tx -> tx.Set(x, "n", Num 2.0)) |> ignore
+            t.Undo() |> ignore
+            let labels (id: int) = t.HistoryOf id |> List.map (fun e -> e.Label) |> String.concat ","
+            Expect.equal (labels x) "undo x two,x two,x one,make" "x: newest first"
+            Expect.equal (labels y) "y one,make" "y: nothing of x in it"
+            Expect.equal (labels 99) "" "a node that was never touched"
+        testCase "the tape as a value stays as it was when steps are added" <| fun () ->
+            let t = Timeline(Doc(1))
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing") |> ignore
+            let before = t.Journal
+            t.Do("set", fun tx -> tx.Set(id, "n", Num 1.0)) |> ignore
+            Expect.equal (FSharp.Wasm.Persist.Journal.count before, t.Tape.Length) (1, 2) "the version taken is one step, the tape is two"
         testCase "the tape has every step with its patch and its flush, and a step from elsewhere is on it and stays out of the undo" <| fun () ->
             let a = Doc(1)
             let ta = Timeline(a)
