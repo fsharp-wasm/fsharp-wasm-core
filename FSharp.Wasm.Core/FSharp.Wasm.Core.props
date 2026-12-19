@@ -30,6 +30,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Collections/System.StringComparer.fs"        Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/ListHelpers.fs"                  Condition="$(FSharpWasmCoreOnly.Contains('Lists'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math/MathHelpers.fs"                         Condition="$(FSharpWasmCoreOnly.Contains('Math'))" />
+    <Compile Include="$(MSBuildThisFileDirectory)Math/ParseHelpers.fs"                        Condition="$(FSharpWasmCoreOnly.Contains('Math'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Task.fs"                                     Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
     <Compile Include="$(MSBuildThisFileDirectory)RuntimeHelper.fs"                            Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
   </ItemGroup>
