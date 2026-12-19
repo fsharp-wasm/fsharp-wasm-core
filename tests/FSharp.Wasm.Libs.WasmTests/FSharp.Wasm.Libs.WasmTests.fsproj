@@ -21,6 +21,7 @@
     <Compile Include="../FSharp.Wasm.Libs.Tests/ActorsTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/PersistTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/SimTests.fs" />
+    <Compile Include="../FSharp.Wasm.Libs.Tests/ParseTests.fs" />
     <Compile Include="WasmTests.fs" />
   </ItemGroup>
   <ItemGroup>

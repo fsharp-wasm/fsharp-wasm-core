@@ -24,6 +24,7 @@ FSharp.Wasm.Core/
     System.Collections.Generic.fs     Dictionary, HashSet, Queue, Stack (the BCL types, written in F#)
     ListHelpers.fs                    pairwise, distinct, countBy, groupBy …
   Math/MathHelpers.fs                 powi/powf/clamp and the functions without a wasm opcode: exp, atan, atan2, asin, acos, sinh, cosh, tanh
+  Math/ParseHelpers.fs                what Int32/Int64/Double.TryParse are compiled to: whole numbers of every width, and the nearest double (as .NET) for any text of a number
   FSharp.Wasm.Core.props              the compile list, in order, for a program to import
 tests/FSharp.WasmCore.Tests/          Expecto tests, run under .NET (dotnet run --project tests/FSharp.WasmCore.Tests)
 ```

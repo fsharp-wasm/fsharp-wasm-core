@@ -4,6 +4,6 @@ module FSharp.Wasm.Libs.WasmTestsMain
 
 open Wasmecto.Runner
 
-do register (FSharp.Wasm.Libs.DataTests.suites @ FSharp.Wasm.Libs.UiTests.suites @ FSharp.Wasm.Libs.EditTests.suites @ FSharp.Wasm.Libs.IconsTests.suites @ FSharp.Wasm.Libs.FrameTests.suites @ FSharp.Wasm.Libs.FormulaTests.suites @ FSharp.Wasm.Libs.GraphTests.suites @ FSharp.Wasm.Libs.LiveTests.suites @ FSharp.Wasm.Libs.DesignTests.suites @ FSharp.Wasm.Libs.ActorsTests.suites @ FSharp.Wasm.Libs.PersistTests.suites @ FSharp.Wasm.Libs.SimTests.suites)
+do register (FSharp.Wasm.Libs.DataTests.suites @ FSharp.Wasm.Libs.UiTests.suites @ FSharp.Wasm.Libs.EditTests.suites @ FSharp.Wasm.Libs.IconsTests.suites @ FSharp.Wasm.Libs.FrameTests.suites @ FSharp.Wasm.Libs.FormulaTests.suites @ FSharp.Wasm.Libs.GraphTests.suites @ FSharp.Wasm.Libs.LiveTests.suites @ FSharp.Wasm.Libs.DesignTests.suites @ FSharp.Wasm.Libs.ActorsTests.suites @ FSharp.Wasm.Libs.PersistTests.suites @ FSharp.Wasm.Libs.SimTests.suites @ FSharp.Wasm.Libs.ParseTests.suites)
 
 let wasmecto_run () : int = runRegistered ()

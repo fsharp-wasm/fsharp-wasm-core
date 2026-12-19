@@ -21,6 +21,7 @@
     <Compile Include="ActorsTests.fs" />
     <Compile Include="PersistTests.fs" />
     <Compile Include="SimTests.fs" />
+    <Compile Include="ParseTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>
