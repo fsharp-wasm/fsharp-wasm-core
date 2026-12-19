@@ -62,7 +62,10 @@ let numbers =
                   "1e22", 1e22; "1e-5", 1e-5 ] "Double"
         testCase "what is not a number is refused" <| fun () ->
             refused ParseHelpers.isNumber
-                [ ""; " "; "."; "-"; "e5"; "1e"; "1e+"; "1e5.5"; "1.2.3"; "1,5"; "12abc"; "0x1p3"; "1 e3"; "--1"; "1_000"; "\u0661"; "nanx"; "inf"; "infinit" ] "isNumber"
+                [ ""; " "; "."; "-"; "e5"; "1e"; "1e+"; "1e5.5"; "1.2.3"; ",1"; ",.5"; "1.5,5"; "1e3,0"; "1 ,000"; "12abc"; "0x1p3"; "1 e3"; "--1"; "1_000"; "\u0661"; "nanx"; "inf"; "infinit" ] "isNumber"
+        testCase "the group separator is skipped after the first digit and before the point, as the plain overload of Double.TryParse does" <| fun () ->
+            table number [ "1,000", 1000.0; "1,5", 15.0; "1,,5", 15.0; "1,", 1.0; "1,.5", 1.5; "-1,000,000.5", -1000000.5; "1,e3", 1000.0; "1,000e1", 10000.0; "0,0", 0.0 ] "Double"
+            Expect.isFalse (ParseHelpers.isWhole "1,000" false 32) "a whole number has none"
         testCase "NaN and Infinity are words, in any case, with a sign for the second" <| fun () ->
             table number [ "Infinity", infinity; "-infinity", -infinity; "+INFINITY", infinity ] "Double"
             for text in [ "NaN"; "nan"; " NaN " ] do

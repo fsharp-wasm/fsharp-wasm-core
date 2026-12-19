@@ -2,7 +2,8 @@
 /// Pure F#, compiled by the fsharp-wasm backend.  The compiler turns a call of `TryParse` (in every form: `match Int32.TryParse s with | true, n`, `let ok, n = …`, `Int32.TryParse(s, &n)`)
 /// into a call of `isWhole` or `isNumber` and, when that says yes, a call of `wholeValue` or `numberValue` stored into the out value; the names are the contract (`ParseHelpers_<name>`), as for
 /// MathHelpers.  What it accepts is what .NET accepts for the plain overload (`NumberStyles.Integer` and `NumberStyles.Float`, the invariant culture): white space around the text, one sign, ASCII digits;
-/// for a number also one decimal point, an exponent, and the words NaN and Infinity.  Not the thousands separator, hexadecimal, currency or any digit but 0 to 9.
+/// for a number also one decimal point, an exponent, and the words NaN and Infinity.  Not hexadecimal, currency or any digit but 0 to 9.  The group separator "," is taken by `isNumber` as the plain overload
+/// of `Double.TryParse` takes it (after the first digit, before the point, any number of them: "1,5" is 15) and not by `isWhole`, as `Int32.TryParse` does not.
 /// A number is the nearest double (ties to even), as in .NET, for every text: the common cases by one exact multiplication or division, the rest by exact integer arithmetic.
 /// No top-level values on purpose: everything is a literal or a local, so there is no module static-init order to worry about in the WasmGC backend.
 module ParseHelpers
@@ -249,6 +250,8 @@ let private lex (s: string) : Lexed =
                 elif c = '.' && not pointSeen then
                     pointSeen <- true
                     i <- i + 1
+                // the group separator of the invariant culture, which the plain overload of Double.TryParse allows: any number of them after the first digit and before the point ("1,5" is 15)
+                elif c = ',' && digits > 0 && not pointSeen then i <- i + 1
                 elif c = 'e' || c = 'E' then fin <- true
                 else ok <- false
             if not ok || digits = 0 then refused ()
@@ -283,7 +286,7 @@ let private exactMantissa (s: string) (lx: Lexed) : struct (uint32[] * int * boo
     for i in lx.Start .. lx.Stop - 1 do
         let c = s.[i]
         if c = '.' then pointSeen <- true
-        else
+        elif c <> ',' then
             let d = uint32 (int c - int '0')
             if kept < 768 then
                 if kept > 0 || d <> 0u then
