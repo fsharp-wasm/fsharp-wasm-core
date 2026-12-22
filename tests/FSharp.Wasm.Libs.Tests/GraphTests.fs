@@ -575,4 +575,69 @@ let convergence =
                     Expect.equal (fingerprint d) after $"step {step}: and the inverse of the inverse did the step again"
     ]
 
-let suites = [ engine; doc; timeline; hybridClock; convergence ]
+/// The same as `fingerprint`, read from a snapshot.
+let private worldFingerprint (ids: int list) (w: World) : string =
+    ids
+    |> List.map (fun id ->
+        let keys = World.keys id "m" w
+        let entries = keys |> Array.map (fun k -> k + "=" + text (World.entry id "m" k w)) |> String.concat ","
+        String.concat "|" [ string id; (if World.exists id w then "1" else "0"); text (World.get id "x" w); entries; World.items id "l" w |> Array.map text |> String.concat ","; World.columnData id "c" w |> Array.map string |> String.concat "," ])
+    |> String.concat "\n"
+
+let snapshots =
+    testList "Graph.Doc snapshots" [
+        testCase "the snapshot is the state: after every step of a long random history it says what the live graph says" <| fun () ->
+            let pick = draw 17L
+            let d = Doc(1)
+            d.TrackWorld true
+            let _, ids = madeBy d
+            let live, shot = fingerprint (List.ofArray ids), worldFingerprint (List.ofArray ids)
+            for step in 1 .. 300 do
+                someEdits ids pick d 1 |> ignore
+                Expect.equal (shot d.Snapshot) (live d) $"step {step}"
+        testCase "a snapshot stays as it was while the document goes on, and the graph it took is the graph of that moment" <| fun () ->
+            let pick = draw 23L
+            let d = Doc(1)
+            d.TrackWorld true
+            let _, ids = madeBy d
+            let live, shot = fingerprint (List.ofArray ids), worldFingerprint (List.ofArray ids)
+            for _ in 1 .. 40 do someEdits ids pick d 1 |> ignore
+            let held = d.Snapshot
+            let atThatMoment = live d
+            for _ in 1 .. 200 do someEdits ids pick d 1 |> ignore
+            Expect.equal (shot held) atThatMoment "the held snapshot is the graph of the moment it was taken"
+            Expect.notEqual (live d) atThatMoment "and the graph went on"
+        testCase "tracking from the middle builds the snapshot from what is there, and undoing and redoing keep it in step" <| fun () ->
+            let pick = draw 31L
+            let d = Doc(1)
+            let _, ids = madeBy d
+            let live, shot = fingerprint (List.ofArray ids), worldFingerprint (List.ofArray ids)
+            for _ in 1 .. 60 do someEdits ids pick d 1 |> ignore
+            d.TrackWorld true
+            Expect.equal (shot d.Snapshot) (live d) "built from the live state"
+            for step in 1 .. 100 do
+                let applied = someEdits ids pick d 1
+                if step % 3 = 0 then
+                    let undone = d.Apply applied.Inverse
+                    Expect.equal (shot d.Snapshot) (live d) $"step {step}: undone"
+                    d.Apply undone.Inverse |> ignore
+                Expect.equal (shot d.Snapshot) (live d) $"step {step}"
+            d.TrackWorld false
+            Expect.equal (World.nodes d.Snapshot) [||] "not tracked: nothing"
+        testCase "replicas that converged have the same snapshot" <| fun () ->
+            let pick = draw 41L
+            let a, b = Doc(1), Doc(2)
+            a.TrackWorld true
+            b.TrackWorld true
+            let made, ids = madeBy a
+            b.Apply made.Patch |> ignore
+            let shot = worldFingerprint (List.ofArray ids)
+            for _ in 1 .. 60 do
+                let pa = (someEdits ids pick a 1).Patch
+                let pb = (someEdits ids pick b 2).Patch
+                a.Apply pb |> ignore
+                b.Apply pa |> ignore
+                Expect.equal (shot a.Snapshot) (shot b.Snapshot) "the same snapshot on both"
+    ]
+
+let suites = [ engine; doc; timeline; hybridClock; convergence; snapshots ]
