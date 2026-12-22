@@ -117,7 +117,7 @@ let pool =
                 let s = simulate OneForOne 4 2 30 0 5 seed
                 let p = s.Pool
                 Expect.isTrue (Pool.isDone p) "done"
-                Expect.equal (p.Results |> List.sortBy fst) [ for j in 1 .. 30 -> j, j * 2 ] "each job has its result, from the one job"
+                Expect.equal (Map.toList p.Results) [ for j in 1 .. 30 -> j, j * 2 ] "each job has its result, from the one job"
                 Expect.isTrue (p.Workers |> List.forall (fun w -> w.Status = Ready && w.InFlight.IsEmpty)) "all up, nothing in a mailbox"
                 Expect.equal (p.Workers |> List.sumBy (fun w -> w.Done)) 30 "the workers did thirty between them"
         testCase "with workers that crash, every job still has its result exactly once, one_for_one" <| fun () ->
@@ -126,14 +126,14 @@ let pool =
                 let p = s.Pool
                 Expect.isFalse p.Failed "not given up"
                 Expect.isTrue (Pool.isDone p) (sprintf "seed %d: done" seed)
-                Expect.equal (p.Results |> List.sortBy fst) [ for j in 1 .. 40 -> j, j * 2 ] (sprintf "seed %d: the results" seed)
+                Expect.equal (Map.toList p.Results) [ for j in 1 .. 40 -> j, j * 2 ] (sprintf "seed %d: the results" seed)
                 Expect.isTrue (p.Queue.IsEmpty && p.Workers |> List.forall (fun w -> w.InFlight.IsEmpty)) "no job is left anywhere"
                 Expect.isTrue (p.Workers |> List.forall (fun w -> w.Status = Ready)) "every worker is up again"
         testCase "the same under one_for_all" <| fun () ->
             for seed in seeds do
                 let s = simulate OneForAll 3 2 25 100 100000 seed
                 Expect.isTrue (Pool.isDone s.Pool) (sprintf "seed %d: done" seed)
-                Expect.equal (s.Pool.Results |> List.sortBy fst) [ for j in 1 .. 25 -> j, j * 2 ] (sprintf "seed %d: the results" seed)
+                Expect.equal (Map.toList s.Pool.Results) [ for j in 1 .. 25 -> j, j * 2 ] (sprintf "seed %d: the results" seed)
         testCase "the restarts the supervisor made are the crashes that were delivered" <| fun () ->
             for seed in seeds do
                 let s = simulate OneForOne 4 2 40 200 100000 seed
