@@ -235,6 +235,15 @@ let findKey (predicate: 'K -> 'V -> bool) (m: MapHandle<'K, 'V>) : 'K =
     | Some k -> k
     | None -> failwith "An index satisfying the predicate was not found in the collection."
 
+/// The first result (in key order) that `chooser` finds.
+let tryPick (chooser: 'K -> 'V -> 'U option) (m: MapHandle<'K, 'V>) : 'U option =
+    nodeFold (fun found k v -> match found with Some _ -> found | None -> chooser k v) None m.Root
+
+let pick (chooser: 'K -> 'V -> 'U option) (m: MapHandle<'K, 'V>) : 'U =
+    match tryPick chooser m with
+    | Some x -> x
+    | None -> failwith "An index satisfying the predicate was not found in the collection."
+
 let minKeyValue (m: MapHandle<'K, 'V>) : 'K * 'V = minKey m.Root, minValue m.Root
 
 let maxKeyValue (m: MapHandle<'K, 'V>) : 'K * 'V = maxKey m.Root, maxValue m.Root
