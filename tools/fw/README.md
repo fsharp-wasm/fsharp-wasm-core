@@ -10,3 +10,9 @@ wrappers of a few lines each. Measured 2026-12-22 before this: `build/compile.sh
 | `test.sh <tests> <wasm-tests> [both\|dotnet\|wasm]` | the Wasmecto suites under .NET (`dotnet run`), then compiled and run in Node | `FW_ROOT=… exec bash …/tools/fw/test.sh tests/X.Tests tests/X.WasmTests "${1:-both}"` |
 
 A repository pins the version of these scripts with the pin of the core. What a repository does beyond them (its site, its end-to-end tests, its packaging) stays in its own `build/`.
+
+## doctor.mjs: how the repositories stand against each other
+
+`node tools/fw/doctor.mjs <folder with the checkouts side by side> [--json]` says for every repository how far each pinned layer (core, graphics, gui, runtime, wasmecto) is behind the `develop` of that
+layer's own checkout, which compiler its CI builds with and how far that is behind, and whether its three build scripts are wrappers of these or copies. A pin that is far behind is a repository that does not get
+what the layer fixed; the output is what the maintainer reads before a release, and what to bump first. First run 2026-12-22: the backend's core pin was 67 commits behind, the widget editor's compiler 28.
