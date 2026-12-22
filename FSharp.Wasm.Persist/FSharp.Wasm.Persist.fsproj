@@ -7,7 +7,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>preview</LangVersion>
     <IsPackable>true</IsPackable>
-    <Description>Persistent structures for snapshots: a 32-way vector and int map with path copying, structural sharing and a diff that skips what two versions share, and an append-only journal with a chain per key. Runs under .NET and as WebAssembly GC.</Description>
+    <Description>Persistent structures for snapshots: a 32-way vector, an int map and a text map with path copying, structural sharing and a diff that skips what two versions share, and an append-only journal with a chain per key. Runs under .NET and as WebAssembly GC.</Description>
     <PackageTags>persistent;immutable;vector;structural-sharing</PackageTags>
     <RootNamespace>FSharp.Wasm.Persist</RootNamespace>
     <PackageId>FSharp.Wasm.Persist</PackageId>
@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Include="Vec.fs" />
     <Compile Include="IntMap.fs" />
+    <Compile Include="StrMap.fs" />
     <Compile Include="Journal.fs" />
   </ItemGroup>
 </Project>

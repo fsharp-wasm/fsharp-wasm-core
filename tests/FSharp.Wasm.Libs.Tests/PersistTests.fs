@@ -315,4 +315,55 @@ let equality =
             Expect.isTrue (Journal.empty<int> = Journal.empty<int>) "none"
     ]
 
-let suites = [ vec; sharing; intMap; intMapSharing; journal; equality ]
+let strMap =
+    testList "Persist.StrMap" [
+        testCase "a text map against a Dictionary: thousands of random adds, replacements and removals, and a version kept on the way" <| fun () ->
+            let draw = rng 4242L
+            let reference = System.Collections.Generic.Dictionary<string, int>()
+            let mutable m = StrMap.empty<int>
+            let mutable kept = StrMap.empty<int>
+            let mutable keptCount = 0
+            for step in 0 .. 5999 do
+                let key = "key" + string (draw 700)
+                if draw 4 = 0 then
+                    reference.Remove key |> ignore
+                    m <- StrMap.remove key m
+                else
+                    let v = draw 1000
+                    reference.[key] <- v
+                    m <- StrMap.add key v m
+                if step = 3000 then (kept <- m; keptCount <- reference.Count)
+            Expect.equal (StrMap.count m) reference.Count "the count"
+            for kv in reference do
+                Expect.equal (StrMap.tryFind kv.Key m) (Some kv.Value) ("found " + kv.Key)
+            Expect.equal (StrMap.tryFind "never" m) None "a key that was never there"
+            Expect.equal (StrMap.toList m |> List.length) reference.Count "toList has every binding"
+            Expect.equal (StrMap.count kept) keptCount "the version kept on the way has the count it had"
+        testCase "keys that share a hash are two keys, and taking one out leaves the other" <| fun () ->
+            // find two texts of one hash by search: the hash has 30 bits, so a few tens of thousands of texts are enough
+            let seen = System.Collections.Generic.Dictionary<int, string>()
+            let mutable pair = None
+            let mutable i = 0
+            while pair.IsNone && i < 400000 do
+                let k = "c" + string i
+                let h = StrMap.hash k
+                match seen.TryGetValue h with
+                | true, other -> pair <- Some(other, k)
+                | _ -> seen.[h] <- k
+                i <- i + 1
+            match pair with
+            | None -> ()
+            | Some(a, b) ->
+                let m = StrMap.empty |> StrMap.add a 1 |> StrMap.add b 2
+                Expect.equal (StrMap.count m, StrMap.tryFind a m, StrMap.tryFind b m) (2, Some 1, Some 2) "both are there"
+                let r = StrMap.remove a m
+                Expect.equal (StrMap.count r, StrMap.tryFind a r, StrMap.tryFind b r) (1, None, Some 2) "one is gone, the other stays"
+        testCase "two text maps are equal when they have the same keys and values, whatever the order they were built in" <| fun () ->
+            let a = StrMap.ofSeq [ "x", 1; "y", 2; "z", 3 ]
+            let b = StrMap.ofSeq [ "z", 3; "x", 1; "y", 2 ]
+            Expect.isTrue (a = b) "the same bindings"
+            Expect.isFalse (a = StrMap.add "y" 9 b) "a value changed"
+            Expect.isTrue (StrMap.remove "q" a = a) "a key that was not there"
+    ]
+
+let suites = [ vec; sharing; intMap; intMapSharing; journal; equality; strMap ]
