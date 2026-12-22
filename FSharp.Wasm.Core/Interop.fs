@@ -50,3 +50,13 @@ type ExportAttribute(?name: string) =
 let inline nativeOnly<'T> : 'T =
     failwith "nativeOnly: this binding is replaced by the WasmGC compiler backend. \
               If you see this at runtime, the function was called outside a compiled Wasm context."
+
+// ─────────────────────────────────────────────────────────────────
+// JsObj — a value of the host
+// ─────────────────────────────────────────────────────────────────
+
+/// A value of the host that the program cannot look into: an element, a 2D context, an event.  It is the host's own value (an `externref`) and crosses the boundary as it is, with no table of handles
+/// between: what is done with it is done by functions of the host that take it, usually named by the program (`[<Import("Reflect.get", "global")>]`, the runtime's global.js).  It has no members of its own,
+/// is not compared (two of them are the same object only if the host says so) and `null` is the host's `null`.
+[<Sealed; AllowNullLiteral>]
+type JsObj private () = class end

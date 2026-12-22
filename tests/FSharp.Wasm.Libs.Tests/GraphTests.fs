@@ -475,4 +475,169 @@ let hybridClock =
             Expect.equal (a.Get(id, "x"), b.Get(id, "x")) (Num 2.0, Num 2.0) "an edit made after seeing the other is after it, though the wall clock of b is behind"
     ]
 
-let suites = [ engine; doc; timeline; hybridClock ]
+// ── the properties the design stands on, checked on random histories ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// A deterministic sequence of numbers (the same under .NET and as WasmGC).
+let private draw (seed: int64) =
+    let s = ref seed
+    fun (n: int) ->
+        s.Value <- s.Value * 6364136223846793005L + 1442695040888963407L
+        int ((s.Value >>> 33) &&& 0x7FFFFFFFL) % n
+
+/// What a replica says about the nodes: whether each is there, a register, a map, a list and a column of it.  Two replicas that agree on this agree on everything the tests write.  (`Data` may be
+/// longer than the column: the column is its `Count` first values.)
+let private fingerprint (ids: int list) (d: Doc) : string =
+    ids
+    |> List.map (fun id ->
+        let keys = d.Keys(id, "m") |> Array.sort
+        let entries = keys |> Array.map (fun k -> k + "=" + text (d.Entry(id, "m", k))) |> String.concat ","
+        String.concat "|" [ string id; (if d.Exists id then "1" else "0"); text (d.Get(id, "x")); entries; itemsOf d id "l"; d.Data(id, "c") |> Array.truncate (d.Count(id, "c")) |> Array.map string |> String.concat "," ])
+    |> String.concat "\n"
+
+/// Edits of one actor at one moment, chosen from what it sees: a register, an entry of a map, an item put in or taken out of a list, now and then a node taken out, and for the first actor
+/// (a column has one writer) a value appended.
+let private someEdits (ids: int[]) (pick: int -> int) (d: Doc) (actor: int) : Applied =
+    d.Edit("a step", fun tx ->
+        for _ in 0 .. pick 5 do
+            let id = ids.[pick ids.Length]
+            match pick 20 with
+            | 0 | 1 | 2 | 3 -> tx.Set(id, "x", (if pick 2 = 0 then Num(float (pick 100)) else Text("t" + string (pick 100))))
+            | 4 | 5 | 6 | 7 -> tx.Put(id, "m", "k" + string (pick 4), Text("v" + string (pick 100)))
+            | 8 | 9 | 10 | 11 | 12 -> tx.Insert(id, "l", pick (1 + d.Items(id, "l").Length), Text("i" + string (pick 1000)))
+            | 13 | 14 | 15 -> tx.Remove(id, "l", pick (1 + d.Items(id, "l").Length))
+            | 16 -> if id <> ids.[0] && id <> ids.[1] then tx.Delete id
+            | _ -> if actor = 1 then tx.Append(id, "c", [| float (pick 100) |]))
+
+/// Four nodes, made by one replica: the patch and the ids it gave them (an id has the actor in it).
+let private madeBy (d: Doc) : Applied * int[] =
+    let applied = d.Edit("make", fun tx -> for _ in 1 .. 4 do tx.Create "Thing" |> ignore)
+    applied, applied.Patch.Ops |> List.choose (fun o -> match o with Create (i, _) -> Some i | _ -> None) |> Array.ofList
+
+let convergence =
+    testList "Graph.Doc on random histories" [
+        testCase "replicas that edit at the same time and then exchange their patches in any order end in the same state" <| fun () ->
+            for seed in [ 11L; 29L; 83L; 101L; 977L ] do
+                let pick = draw seed
+                let replicas = [| Doc(1); Doc(2); Doc(3) |]
+                let made, ids = madeBy replicas.[0]
+                // the ids of the four nodes are the ones the first replica gave; the others learn them from the patch
+                for r in 1 .. 2 do replicas.[r].Apply made.Patch |> ignore
+                Expect.equal ids.Length 4 "four nodes"
+                let fingerprint = fingerprint (List.ofArray ids)
+                for round in 1 .. 40 do
+                    // everyone edits what they see, without seeing the others
+                    let patches = replicas |> Array.mapi (fun i d -> (someEdits ids pick d (i + 1)).Patch)
+                    // then everyone takes the patches of the others, the ones of one actor in the order they were made and the actors interleaved at random
+                    for r in 0 .. 2 do
+                        let queues = [| for i in 0 .. 2 do if i <> r then yield ResizeArray<Patch>([ patches.[i] ]) |]
+                        let mutable left = queues |> Array.sumBy (fun q -> q.Count)
+                        while left > 0 do
+                            let q = queues.[pick queues.Length]
+                            if q.Count > 0 then
+                                replicas.[r].Apply q.[0] |> ignore
+                                q.RemoveAt 0
+                                left <- left - 1
+                    let f0 = fingerprint replicas.[0]
+                    Expect.equal (fingerprint replicas.[1]) f0 $"seed {seed}, round {round}: the second replica has the state of the first"
+                    Expect.equal (fingerprint replicas.[2]) f0 $"seed {seed}, round {round}: the third replica has the state of the first"
+        testCase "a replica that takes every patch from an empty graph, in the order they were made, has the state the others have" <| fun () ->
+            let pick = draw 5L
+            let live = [| Doc(1); Doc(2) |]
+            let all = ResizeArray<Patch>()
+            let made, ids = madeBy live.[0]
+            let fingerprint = fingerprint (List.ofArray ids)
+            live.[1].Apply made.Patch |> ignore
+            all.Add made.Patch
+            for _ in 1 .. 60 do
+                let a = someEdits ids pick live.[0] 1
+                let b = someEdits ids pick live.[1] 2
+                all.Add a.Patch
+                all.Add b.Patch
+                live.[0].Apply b.Patch |> ignore
+                live.[1].Apply a.Patch |> ignore
+            let fresh = Doc(9)
+            for p in all do fresh.Apply p |> ignore
+            Expect.equal (fingerprint fresh) (fingerprint live.[0]) "the replay is the live graph"
+            Expect.equal (fingerprint live.[1]) (fingerprint live.[0]) "and the two live ones agree"
+        testCase "the inverse of every step takes the graph back to what it was, for a long random history" <| fun () ->
+            let pick = draw 3L
+            let d = Doc(1)
+            let _, ids = madeBy d
+            let fingerprint = fingerprint (List.ofArray ids)
+            for step in 1 .. 200 do
+                let before = fingerprint d
+                let applied = someEdits ids pick d 1
+                let after = fingerprint d
+                if after <> before then
+                    // taking a step back and doing it again are edits like any other (new stamps, the old values), so the inverse of the inverse is the redo: the patch of the step itself would lose to the newer stamps
+                    let undone = d.Apply applied.Inverse
+                    Expect.equal (fingerprint d) before $"step {step}: the inverse restored what was there before"
+                    d.Apply undone.Inverse |> ignore
+                    Expect.equal (fingerprint d) after $"step {step}: and the inverse of the inverse did the step again"
+    ]
+
+/// The same as `fingerprint`, read from a snapshot.
+let private worldFingerprint (ids: int list) (w: World) : string =
+    ids
+    |> List.map (fun id ->
+        let keys = World.keys id "m" w
+        let entries = keys |> Array.map (fun k -> k + "=" + text (World.entry id "m" k w)) |> String.concat ","
+        String.concat "|" [ string id; (if World.exists id w then "1" else "0"); text (World.get id "x" w); entries; World.items id "l" w |> Array.map text |> String.concat ","; World.columnData id "c" w |> Array.map string |> String.concat "," ])
+    |> String.concat "\n"
+
+let snapshots =
+    testList "Graph.Doc snapshots" [
+        testCase "the snapshot is the state: after every step of a long random history it says what the live graph says" <| fun () ->
+            let pick = draw 17L
+            let d = Doc(1)
+            d.TrackWorld true
+            let _, ids = madeBy d
+            let live, shot = fingerprint (List.ofArray ids), worldFingerprint (List.ofArray ids)
+            for step in 1 .. 300 do
+                someEdits ids pick d 1 |> ignore
+                Expect.equal (shot d.Snapshot) (live d) $"step {step}"
+        testCase "a snapshot stays as it was while the document goes on, and the graph it took is the graph of that moment" <| fun () ->
+            let pick = draw 23L
+            let d = Doc(1)
+            d.TrackWorld true
+            let _, ids = madeBy d
+            let live, shot = fingerprint (List.ofArray ids), worldFingerprint (List.ofArray ids)
+            for _ in 1 .. 40 do someEdits ids pick d 1 |> ignore
+            let held = d.Snapshot
+            let atThatMoment = live d
+            for _ in 1 .. 200 do someEdits ids pick d 1 |> ignore
+            Expect.equal (shot held) atThatMoment "the held snapshot is the graph of the moment it was taken"
+            Expect.notEqual (live d) atThatMoment "and the graph went on"
+        testCase "tracking from the middle builds the snapshot from what is there, and undoing and redoing keep it in step" <| fun () ->
+            let pick = draw 31L
+            let d = Doc(1)
+            let _, ids = madeBy d
+            let live, shot = fingerprint (List.ofArray ids), worldFingerprint (List.ofArray ids)
+            for _ in 1 .. 60 do someEdits ids pick d 1 |> ignore
+            d.TrackWorld true
+            Expect.equal (shot d.Snapshot) (live d) "built from the live state"
+            for step in 1 .. 100 do
+                let applied = someEdits ids pick d 1
+                if step % 3 = 0 then
+                    let undone = d.Apply applied.Inverse
+                    Expect.equal (shot d.Snapshot) (live d) $"step {step}: undone"
+                    d.Apply undone.Inverse |> ignore
+                Expect.equal (shot d.Snapshot) (live d) $"step {step}"
+            d.TrackWorld false
+            Expect.equal (World.nodes d.Snapshot) [||] "not tracked: nothing"
+        testCase "replicas that converged have the same snapshot" <| fun () ->
+            let pick = draw 41L
+            let a, b = Doc(1), Doc(2)
+            a.TrackWorld true
+            b.TrackWorld true
+            let made, ids = madeBy a
+            b.Apply made.Patch |> ignore
+            let shot = worldFingerprint (List.ofArray ids)
+            for _ in 1 .. 60 do
+                let pa = (someEdits ids pick a 1).Patch
+                let pb = (someEdits ids pick b 2).Patch
+                a.Apply pb |> ignore
+                b.Apply pa |> ignore
+                Expect.equal (shot a.Snapshot) (shot b.Snapshot) "the same snapshot on both"
+    ]
+
+let suites = [ engine; doc; timeline; hybridClock; convergence; snapshots ]
