@@ -1,7 +1,7 @@
 # The data layer: one model, and what every application builds on it
 
-Status: **proposal**, 2026-12-18; written from a measurement (below) and from the notes `_NEXT_edge-ghost-enhancement-05…09`; it waits for the maintainer's go on the decision (section 3).
-Nothing in this document is built yet except what the table of section 1 says exists.
+Status: **in progress**, 2026-12-22.  Written 2026-12-18 from a measurement (below) and from the notes `_NEXT_edge-ghost-enhancement-05…09`; the maintainer's go followed ("yes" to the decision of section 3, and "HLC yes": the stamp is a hybrid logical clock).
+What is built is in the progress table at the end of section 4; the rest of the document is the plan it follows.
 
 ## 1. Where it stands (read from the code and the project files, 2026-12-18)
 
@@ -104,6 +104,23 @@ repository: the library it adds or moves must show consumers there.
 6. **GGBP as the wire of `Doc` patches**; `Ghost` retired after its inventory.
 7. **The other editors on a `Doc`**: newsletter, widget editor, SCADA designer: the one editor base.
 8. **Linear memory columns and SIMD** only when a measured scan needs them, and then as compiler work first.
+
+### Progress, 2026-12-22
+
+| Step | State | Where, and what was measured |
+|---|---|---|
+| hybrid logical clock for the stamp | done 2026-12-18 | `Graph`, `dcc639e` |
+| 1. `Persist.Journal` | done 2026-12-18 | `Graph.Timeline`'s tape; **2026-12-22**: the workflow engine's `Sink` (the record of what it applied; 20 000 writes 4 250 ms to 51 ms, .NET 10) and the alarm journal of `FSharp.Wasm.Telemetry` (a history per tag, a rebuild at twice the retention) are on it |
+| `Persist` compares by content | done 2026-12-22 | `Vec`, `IntMap` and `Journal` had `NoEquality`, so a record that held one had no `=`; the shape of the trie is canonical, so the generated comparison is the right one (3 tests, 280 of 280 under .NET and as WebAssembly GC) |
+| 2. `Money` in `Data` | partly, 2026-12-18 | the SaaS demo is on it; accounting's amounts and the shop's prices are not |
+| 3. `Doc` on `Persist`, `WorldSnapshot` | **open, next** | the benchmark against accounting decides |
+| 4. columnar `Frame`, tensors | open | `fsharp-wasm-sci` has no code |
+| 5. `MergeDsl` | open | |
+| 6. GGBP as the wire, `Ghost` retired | open | the backend's 11 libraries are built on by its own demo only |
+| 7. the other editors on a `Doc` | open | |
+| 8. SIMD and linear-memory columns | open | compiler work first (`v128`) |
+
+The public view of this table, with the stack map of who builds on what, is the page `/stack` of the site.
 
 ## 5. Not measured
 

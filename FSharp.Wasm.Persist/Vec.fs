@@ -1,14 +1,15 @@
 namespace FSharp.Wasm.Persist
 
 /// A node of the trie: a leaf holds up to 32 elements, a branch up to 32 children.  A node is never changed after it was made: a write makes new nodes along one path.
-[<NoEquality; NoComparison>]
+[<NoComparison>]
 type Node<'T> =
     | Leaf of 'T[]
     | Branch of Node<'T>[]
 
 /// A persistent vector: the elements in a trie of 32-way nodes, filled from the left.  `Shift` is the level of the root (0 for a single leaf, 5 above it, 10 above that), so a million
-/// elements are four levels deep.  Every operation gives a new vector and leaves the old one as it was, which is what lets a reader hold a snapshot without a lock or a copy.
-[<NoEquality; NoComparison>]
+/// elements are four levels deep.  Every operation gives a new vector and leaves the old one as it was, which is what lets a reader hold a snapshot without a lock or a copy.  Two vectors are equal when they
+/// hold the same elements in the same order: the shape of the trie follows the length alone, so equal elements are equal tries (the comparison reads every element; `sharedLeaves` is the cheap one).
+[<NoComparison>]
 type Vec<'T> = { Count: int; Shift: int; Root: Node<'T> }
 
 module Vec =

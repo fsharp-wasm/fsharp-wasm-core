@@ -288,4 +288,31 @@ let journal =
             Expect.isTrue (Journal.sharedWith big next >= Vec.leafCount big.Slots - 1) "all leaves but the last are the same objects"
     ]
 
-let suites = [ vec; sharing; intMap; intMapSharing; journal ]
+let equality =
+    testList "Persist equality" [
+        testCase "two vectors are equal when they hold the same elements in the same order, however they were built" <| fun () ->
+            let a = pushAll [| 1 .. 100 |]
+            let b = Vec.ofArray [| 1 .. 100 |]
+            Expect.isTrue (a = b) "pushed one by one, and made at once"
+            Expect.isFalse (a = Vec.push 101 b) "one more"
+            Expect.isFalse (a = Vec.set 50 0 b) "one changed"
+            Expect.isTrue (Vec.empty<int> = Vec.empty<int>) "nothing"
+        testCase "two maps are equal when they have the same bindings, whatever order they were added in and whatever was removed on the way" <| fun () ->
+            let keys = [| 3; 40; 41; 7; 1000; 33; 64; 65; 2; 99999 |]
+            let a = ofKeys keys
+            let b = ofKeys (Array.rev keys)
+            Expect.isTrue (a = b) "added in the other order"
+            Expect.isTrue (ofKeys (Array.filter ((<>) 40) keys) = IntMap.remove 40 a) "a map from which a key was taken out is the map that never had it"
+            Expect.isTrue (a = IntMap.add 40 80 (IntMap.remove 40 a)) "a key taken out and put back is where it was"
+            Expect.isFalse (a = IntMap.add 3 0 a) "a value changed"
+            Expect.isFalse (a = IntMap.remove 3 a) "a key gone"
+        testCase "two journals are equal when the same events happened in the same order to the same keys" <| fun () ->
+            let build (events: (int list * int) list) = List.fold (fun j (keys, e) -> Journal.append keys e j) Journal.empty events
+            let events = [ [ 1; 2 ], 10; [ 2 ], 11; [], 12; [ 1 ], 13 ]
+            Expect.isTrue (build events = build events) "the same events"
+            Expect.isFalse (build events = build (List.rev events)) "the same events in another order"
+            Expect.isFalse (build events = build [ [ 1; 2 ], 10; [ 2 ], 11; [], 12; [ 2 ], 13 ]) "one concerning another key"
+            Expect.isTrue (Journal.empty<int> = Journal.empty<int>) "none"
+    ]
+
+let suites = [ vec; sharing; intMap; intMapSharing; journal; equality ]
