@@ -70,9 +70,7 @@ The engine and the kernel are checked by examples of their rules (24 and 16 test
 
 ## What it is not, yet
 
-- The workers and the results are **lists**, where `Map` would be the natural thing: `Map<'K,'V>` as a record field is not compiled for WebAssembly GC yet (fsharp-wasm#33), and a tuple key of `List.minBy` stops
-  the compiler (fsharp-wasm#34; the test simulation takes the head of a sort). An answer is found among the results in O(results): fine for the hundreds of jobs a few workers have in flight, not for a hundred thousand.
-  The library goes back to `Map` when the compiler does it.
+- The **workers** of a pool are a list (a pool has a handful); its **results** are a `Map<int,'Result>` (since 2026-12-22: the compiler instantiates `Map` and `Set` per type, and a record may have one as a field), so that an answer is found, and a repeated answer recognised, in O(log n) and not in O(results).
 - The engine keeps its actors, timers and names in **lists** too, for the same reason: it finds an actor in O(actors). That is right for the dozens of processes of a shell and the hundreds of a simulation, not for a
   hundred thousand; the library goes to `Map` when the compiler compiles it.
 - **No links**: a monitor tells one actor that another has ended, and not the other way round. Two actors that must end together are children of one supervisor with `OneForAll`.

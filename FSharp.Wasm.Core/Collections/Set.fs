@@ -1,234 +1,224 @@
-/// FSharp.Wasm.Core — Generic Set collection.
-/// Written in pure F# — compiled by the fsharp-wasm backend.
-/// Supports any element type ('T) comparable via a provided cmp function.
-/// The comparison function is stored in the SetHandle wrapper.
+/// FSharp.Wasm.Core — the F# `Set` of a program compiled to WebAssembly GC.
+/// Written in F#, compiled by the fsharp-wasm backend, which instantiates it per element type: `Set<string>` is a `SetHandle<string>`.
+/// A weight-balanced tree, the same as the map's (see Map.fs): `add`, `remove` and `contains` are O(log n) and `count` is O(1).  The comparison is a
+/// function kept in the handle.  The members of the .NET type (`s.Contains x`, `s.Count`) are the `FSharpSet__…` functions at the end.
 module SetModule
-
-// ─── Internal tree node ──────────────────────────────────────────────────────
 
 type SetNode<'T> =
     | Empty
-    | Node of value: 'T * left: SetNode<'T> * right: SetNode<'T>
-    //         ───────   ────────────────────  ────────────────────
-
-// ─── Set handle ──────────────────────────────────────────────────────────────
+    | Node of value: 'T * left: SetNode<'T> * right: SetNode<'T> * size: int
 
 type SetHandle<'T> =
     { Root: SetNode<'T>; Cmp: 'T -> 'T -> int }
 
-// ─── Internal tree operations ────────────────────────────────────────────────
+// ─── The tree ────────────────────────────────────────────────────────────────
+
+let private size (node: SetNode<'T>) : int =
+    match node with
+    | Empty -> 0
+    | Node(_, _, _, n) -> n
+
+let private bin (x: 'T) (l: SetNode<'T>) (r: SetNode<'T>) : SetNode<'T> = Node(x, l, r, size l + size r + 1)
+
+let private balance (x: 'T) (l: SetNode<'T>) (r: SetNode<'T>) : SetNode<'T> =
+    let sl = size l
+    let sr = size r
+    if sl + sr <= 1 then Node(x, l, r, sl + sr + 1)
+    elif sr > 3 * sl then
+        match r with
+        | Node(rx, rl, rr, _) ->
+            if size rl < 2 * size rr then bin rx (bin x l rl) rr
+            else
+                match rl with
+                | Node(mx, ml, mr, _) -> bin mx (bin x l ml) (bin rx mr rr)
+                | Empty -> bin rx (bin x l rl) rr
+        | Empty -> bin x l r
+    elif sl > 3 * sr then
+        match l with
+        | Node(lx, ll, lr, _) ->
+            if size lr < 2 * size ll then bin lx ll (bin x lr r)
+            else
+                match lr with
+                | Node(mx, ml, mr, _) -> bin mx (bin lx ll ml) (bin x mr r)
+                | Empty -> bin lx ll (bin x lr r)
+        | Empty -> bin x l r
+    else Node(x, l, r, sl + sr + 1)
 
 let rec private nodeAdd (cmp: 'T -> 'T -> int) (value: 'T) (node: SetNode<'T>) : SetNode<'T> =
     match node with
-    | Empty -> Node(value, Empty, Empty)
-    | Node(v, l, r) ->
-        let c = cmp value v
-        if c < 0 then Node(v, nodeAdd cmp value l, r)
-        elif c > 0 then Node(v, l, nodeAdd cmp value r)
-        else node  // already present
+    | Empty -> Node(value, Empty, Empty, 1)
+    | Node(x, l, r, n) ->
+        let c = cmp value x
+        if c < 0 then balance x (nodeAdd cmp value l) r
+        elif c > 0 then balance x l (nodeAdd cmp value r)
+        else Node(value, l, r, n)
 
 let rec private nodeContains (cmp: 'T -> 'T -> int) (value: 'T) (node: SetNode<'T>) : bool =
     match node with
     | Empty -> false
-    | Node(v, l, r) ->
-        let c = cmp value v
+    | Node(x, l, r, _) ->
+        let c = cmp value x
         if c < 0 then nodeContains cmp value l
         elif c > 0 then nodeContains cmp value r
         else true
 
-let rec private nodeMergeInto (cmp: 'T -> 'T -> int) (source: SetNode<'T>) (target: SetNode<'T>) : SetNode<'T> =
-    match source with
-    | Empty -> target
-    | Node(sv, sl, sr) ->
-        nodeMergeInto cmp sr (nodeMergeInto cmp sl (nodeAdd cmp sv target))
+let rec private nodeMin (node: SetNode<'T>) : 'T =
+    match node with
+    | Node(x, Empty, _, _) -> x
+    | Node(_, l, _, _) -> nodeMin l
+    | Empty -> failwith "The set is empty"
+
+let rec private nodeMax (node: SetNode<'T>) : 'T =
+    match node with
+    | Node(x, _, Empty, _) -> x
+    | Node(_, _, r, _) -> nodeMax r
+    | Empty -> failwith "The set is empty"
+
+let rec private removeMin (node: SetNode<'T>) : SetNode<'T> =
+    match node with
+    | Node(_, Empty, r, _) -> r
+    | Node(x, l, r, _) -> balance x (removeMin l) r
+    | Empty -> Empty
+
+let rec private removeMax (node: SetNode<'T>) : SetNode<'T> =
+    match node with
+    | Node(_, l, Empty, _) -> l
+    | Node(x, l, r, _) -> balance x l (removeMax r)
+    | Empty -> Empty
+
+let private glue (l: SetNode<'T>) (r: SetNode<'T>) : SetNode<'T> =
+    match l with
+    | Empty -> r
+    | _ ->
+        match r with
+        | Empty -> l
+        | _ -> if size l > size r then balance (nodeMax l) (removeMax l) r else balance (nodeMin r) l (removeMin r)
 
 let rec private nodeRemove (cmp: 'T -> 'T -> int) (value: 'T) (node: SetNode<'T>) : SetNode<'T> =
     match node with
     | Empty -> Empty
-    | Node(v, l, r) ->
-        let c = cmp value v
-        if c < 0 then Node(v, nodeRemove cmp value l, r)
-        elif c > 0 then Node(v, l, nodeRemove cmp value r)
-        else nodeMergeInto cmp r l
+    | Node(x, l, r, _) ->
+        let c = cmp value x
+        if c < 0 then balance x (nodeRemove cmp value l) r
+        elif c > 0 then balance x l (nodeRemove cmp value r)
+        else glue l r
 
 let rec private nodeFold (folder: 'S -> 'T -> 'S) (state: 'S) (node: SetNode<'T>) : 'S =
     match node with
     | Empty -> state
-    | Node(v, l, r) ->
-        let s1 = nodeFold folder state l
-        let s2 = folder s1 v
-        nodeFold folder s2 r
+    | Node(x, l, r, _) -> nodeFold folder (folder (nodeFold folder state l) x) r
+
+let rec private nodeFoldBack (folder: 'T -> 'S -> 'S) (node: SetNode<'T>) (state: 'S) : 'S =
+    match node with
+    | Empty -> state
+    | Node(x, l, r, _) -> nodeFoldBack folder l (folder x (nodeFoldBack folder r state))
 
 let rec private nodeIter (action: 'T -> unit) (node: SetNode<'T>) : unit =
     match node with
     | Empty -> ()
-    | Node(v, l, r) ->
+    | Node(x, l, r, _) ->
         nodeIter action l
-        action v
+        action x
         nodeIter action r
-
-let rec private nodeFilter (cmp: 'T -> 'T -> int) (predicate: 'T -> bool) (node: SetNode<'T>) : SetNode<'T> =
-    match node with
-    | Empty -> Empty
-    | Node(v, l, r) ->
-        let fl = nodeFilter cmp predicate l
-        let fr = nodeFilter cmp predicate r
-        if predicate v then Node(v, fl, fr)
-        else nodeMergeInto cmp fr fl
 
 let rec private nodeExists (predicate: 'T -> bool) (node: SetNode<'T>) : bool =
     match node with
     | Empty -> false
-    | Node(v, l, r) ->
-        if predicate v then true
-        elif nodeExists predicate l then true
-        else nodeExists predicate r
+    | Node(x, l, r, _) -> nodeExists predicate l || predicate x || nodeExists predicate r
 
 let rec private nodeForAll (predicate: 'T -> bool) (node: SetNode<'T>) : bool =
     match node with
     | Empty -> true
-    | Node(v, l, r) ->
-        if not (predicate v) then false
-        elif not (nodeForAll predicate l) then false
-        else nodeForAll predicate r
-
-let rec private nodeUnion (cmp: 'T -> 'T -> int) (a: SetNode<'T>) (b: SetNode<'T>) : SetNode<'T> =
-    match a with
-    | Empty -> b
-    | Node(v, l, r) ->
-        nodeUnion cmp r (nodeUnion cmp l (nodeAdd cmp v b))
-
-let rec private nodeIntersectAcc (cmp: 'T -> 'T -> int) (b: SetNode<'T>) (node: SetNode<'T>) (acc: SetNode<'T>) : SetNode<'T> =
-    match node with
-    | Empty -> acc
-    | Node(v, l, r) ->
-        let acc1 = nodeIntersectAcc cmp b l acc
-        let acc2 = if nodeContains cmp v b then nodeAdd cmp v acc1 else acc1
-        nodeIntersectAcc cmp b r acc2
-
-let rec private nodeDifferenceAcc (cmp: 'T -> 'T -> int) (b: SetNode<'T>) (node: SetNode<'T>) (acc: SetNode<'T>) : SetNode<'T> =
-    match node with
-    | Empty -> acc
-    | Node(v, l, r) ->
-        let acc1 = nodeDifferenceAcc cmp b l acc
-        let acc2 = if nodeContains cmp v b then acc1 else nodeAdd cmp v acc1
-        nodeDifferenceAcc cmp b r acc2
-
-let rec private nodeIsSubset (cmp: 'T -> 'T -> int) (a: SetNode<'T>) (b: SetNode<'T>) : bool =
-    match a with
-    | Empty -> true
-    | Node(v, l, r) ->
-        nodeContains cmp v b && nodeIsSubset cmp l b && nodeIsSubset cmp r b
+    | Node(x, l, r, _) -> nodeForAll predicate l && predicate x && nodeForAll predicate r
 
 let rec private nodeToListAcc (acc: 'T list) (node: SetNode<'T>) : 'T list =
     match node with
     | Empty -> acc
-    | Node(v, l, r) -> nodeToListAcc (v :: nodeToListAcc acc r) l
+    | Node(x, l, r, _) -> nodeToListAcc (x :: nodeToListAcc acc r) l
 
-let rec private nodeMinElement (node: SetNode<'T>) : 'T =
-    match node with
-    | Empty -> failwith "Set is empty"
-    | Node(v, l, _) ->
-        match l with
-        | Empty -> v
-        | _ -> nodeMinElement l
+// ─── Public API (on the handle) ──────────────────────────────────────────────
 
-let rec private nodeMaxElement (node: SetNode<'T>) : 'T =
-    match node with
-    | Empty -> failwith "Set is empty"
-    | Node(v, _, r) ->
-        match r with
-        | Empty -> v
-        | _ -> nodeMaxElement r
+/// An empty set with the given comparison, which every later operation on it (and on the sets made from it) uses.
+let empty (cmp: 'T -> 'T -> int) : SetHandle<'T> = { Root = Empty; Cmp = cmp }
 
-// ─── Public API (operates on SetHandle) ──────────────────────────────────────
-
-/// Create an empty set with the given comparison function.
-let empty (cmp: 'T -> 'T -> int) : SetHandle<'T> =
-    { Root = Empty; Cmp = cmp }
-
-/// True when the set has no elements.
 let isEmpty (s: SetHandle<'T>) : bool =
-    match s.Root with Empty -> true | _ -> false
+    match s.Root with
+    | Empty -> true
+    | _ -> false
 
-/// Add an element.
-let add (value: 'T) (s: SetHandle<'T>) : SetHandle<'T> =
-    { s with Root = nodeAdd s.Cmp value s.Root }
+let add (value: 'T) (s: SetHandle<'T>) : SetHandle<'T> = { s with Root = nodeAdd s.Cmp value s.Root }
 
-/// Check if element is present.
-let contains (value: 'T) (s: SetHandle<'T>) : bool =
-    nodeContains s.Cmp value s.Root
+let contains (value: 'T) (s: SetHandle<'T>) : bool = nodeContains s.Cmp value s.Root
 
-/// Remove an element.
-let remove (value: 'T) (s: SetHandle<'T>) : SetHandle<'T> =
-    { s with Root = nodeRemove s.Cmp value s.Root }
+let remove (value: 'T) (s: SetHandle<'T>) : SetHandle<'T> = { s with Root = nodeRemove s.Cmp value s.Root }
 
-/// Total number of elements.
-let count (s: SetHandle<'T>) : int =
-    nodeFold (fun n _ -> n + 1) 0 s.Root
+let count (s: SetHandle<'T>) : int = size s.Root
 
-/// Fold over all elements in ascending order.
-let fold (folder: 'S -> 'T -> 'S) (state: 'S) (s: SetHandle<'T>) : 'S =
-    nodeFold folder state s.Root
+let fold (folder: 'S -> 'T -> 'S) (state: 'S) (s: SetHandle<'T>) : 'S = nodeFold folder state s.Root
 
-/// Iterate over all elements in ascending order.
-let iter (action: 'T -> unit) (s: SetHandle<'T>) : unit =
-    nodeIter action s.Root
+let foldBack (folder: 'T -> 'S -> 'S) (s: SetHandle<'T>) (state: 'S) : 'S = nodeFoldBack folder s.Root state
 
-/// Filter elements by predicate.
+let iter (action: 'T -> unit) (s: SetHandle<'T>) : unit = nodeIter action s.Root
+
 let filter (predicate: 'T -> bool) (s: SetHandle<'T>) : SetHandle<'T> =
-    { s with Root = nodeFilter s.Cmp predicate s.Root }
+    { s with Root = nodeFold (fun acc x -> if predicate x then nodeAdd s.Cmp x acc else acc) Empty s.Root }
 
-/// Check if any element satisfies the predicate.
-let exists (predicate: 'T -> bool) (s: SetHandle<'T>) : bool =
-    nodeExists predicate s.Root
+let partition (predicate: 'T -> bool) (s: SetHandle<'T>) : SetHandle<'T> * SetHandle<'T> =
+    filter predicate s, filter (fun x -> not (predicate x)) s
 
-/// Check if all elements satisfy the predicate.
-let forAll (predicate: 'T -> bool) (s: SetHandle<'T>) : bool =
-    nodeForAll predicate s.Root
+let exists (predicate: 'T -> bool) (s: SetHandle<'T>) : bool = nodeExists predicate s.Root
 
-/// Map elements through a function, building a new set with the same type comparer.
-let map (mapping: 'T -> 'T) (s: SetHandle<'T>) : SetHandle<'T> =
-    let mapped = nodeFold (fun acc v -> nodeAdd s.Cmp (mapping v) acc) Empty s.Root
-    { s with Root = mapped }
+let forAll (predicate: 'T -> bool) (s: SetHandle<'T>) : bool = nodeForAll predicate s.Root
 
-/// Union of two sets (must use same comparer).
+/// `Set.map`: the set of the mapped elements, under the comparison of the result's element type (Fable appends it, as to `ofList`).
+let map (mapping: 'T -> 'U) (s: SetHandle<'T>) (cmp: 'U -> 'U -> int) : SetHandle<'U> =
+    { Root = nodeFold (fun acc x -> nodeAdd cmp (mapping x) acc) Empty s.Root; Cmp = cmp }
+
 let union (a: SetHandle<'T>) (b: SetHandle<'T>) : SetHandle<'T> =
-    { a with Root = nodeUnion a.Cmp a.Root b.Root }
+    { a with Root = nodeFold (fun acc x -> nodeAdd a.Cmp x acc) a.Root b.Root }
 
-/// Intersection of two sets.
-let intersect (a: SetHandle<'T>) (b: SetHandle<'T>) : SetHandle<'T> =
-    { a with Root = nodeIntersectAcc a.Cmp b.Root a.Root Empty }
+let intersect (a: SetHandle<'T>) (b: SetHandle<'T>) : SetHandle<'T> = filter (fun x -> nodeContains b.Cmp x b.Root) a
 
-/// Difference: elements in a but not in b.
-let difference (a: SetHandle<'T>) (b: SetHandle<'T>) : SetHandle<'T> =
-    { a with Root = nodeDifferenceAcc a.Cmp b.Root a.Root Empty }
+/// The elements of `a` that `b` does not have.
+let difference (a: SetHandle<'T>) (b: SetHandle<'T>) : SetHandle<'T> = filter (fun x -> not (nodeContains b.Cmp x b.Root)) a
 
-/// Check if a is a subset of b.
-let isSubset (a: SetHandle<'T>) (b: SetHandle<'T>) : bool =
-    nodeIsSubset a.Cmp a.Root b.Root
+let isSubset (a: SetHandle<'T>) (b: SetHandle<'T>) : bool = nodeForAll (fun x -> nodeContains b.Cmp x b.Root) a.Root
 
-/// Convert to a list in ascending order.
-let toList (s: SetHandle<'T>) : 'T list =
-    nodeToListAcc [] s.Root
+let isSuperset (a: SetHandle<'T>) (b: SetHandle<'T>) : bool = isSubset b a
 
-/// Build a set from a list using the given comparer.
-/// Fable injects the comparer as first argument via ReplacementsInject.
-let ofList (cmp: 'T -> 'T -> int) (xs: 'T list) : SetHandle<'T> =
-    List.fold (fun acc x -> add x acc) (empty cmp) xs
+let isProperSubset (a: SetHandle<'T>) (b: SetHandle<'T>) : bool = size a.Root < size b.Root && isSubset a b
 
-/// Build a set from an array using the given comparer.
-let ofArray (cmp: 'T -> 'T -> int) (xs: 'T array) : SetHandle<'T> =
-    Array.fold (fun acc x -> add x acc) (empty cmp) xs
+/// The elements in ascending order.
+let toList (s: SetHandle<'T>) : 'T list = nodeToListAcc [] s.Root
 
-/// Singleton set with given comparer.
-let singleton (cmp: 'T -> 'T -> int) (x: 'T) : SetHandle<'T> =
-    add x (empty cmp)
+/// A seq is a list for this target, so `Set.toSeq` is `toList`.
+let toSeq (s: SetHandle<'T>) : 'T list = toList s
 
-/// Minimum element (leftmost node).
-let minElement (s: SetHandle<'T>) : 'T =
-    nodeMinElement s.Root
+let toArray (s: SetHandle<'T>) : 'T[] = List.toArray (toList s)
 
-/// Maximum element (rightmost node).
-let maxElement (s: SetHandle<'T>) : 'T =
-    nodeMaxElement s.Root
+/// The set of the elements, under the given comparison (Fable appends it to the calls that make a set and the compiler hands it over first).
+let ofList (cmp: 'T -> 'T -> int) (xs: 'T list) : SetHandle<'T> = List.fold (fun acc x -> add x acc) (empty cmp) xs
+
+let ofSeq (cmp: 'T -> 'T -> int) (xs: 'T list) : SetHandle<'T> = ofList cmp xs
+
+let ofArray (cmp: 'T -> 'T -> int) (xs: 'T[]) : SetHandle<'T> = Array.fold (fun acc x -> add x acc) (empty cmp) xs
+
+let singleton (cmp: 'T -> 'T -> int) (x: 'T) : SetHandle<'T> = add x (empty cmp)
+
+let minElement (s: SetHandle<'T>) : 'T = nodeMin s.Root
+
+let maxElement (s: SetHandle<'T>) : 'T = nodeMax s.Root
+
+// ─── The members of the type (`s.Contains x`, `s.Count`) and the operators (`s1 + s2`), under the name the front end gives their calls (`Type__member`, `Type_operator`) ────
+
+let FSharpSet__get_Count (s: SetHandle<'T>) : int = count s
+let FSharpSet__get_IsEmpty (s: SetHandle<'T>) : bool = isEmpty s
+let FSharpSet__Contains (s: SetHandle<'T>) (value: 'T) : bool = contains value s
+let FSharpSet__Add (s: SetHandle<'T>) (value: 'T) : SetHandle<'T> = add value s
+let FSharpSet__Remove (s: SetHandle<'T>) (value: 'T) : SetHandle<'T> = remove value s
+let FSharpSet__IsSubsetOf (s: SetHandle<'T>) (other: SetHandle<'T>) : bool = isSubset s other
+let FSharpSet__IsSupersetOf (s: SetHandle<'T>) (other: SetHandle<'T>) : bool = isSuperset s other
+let FSharpSet__get_MinimumElement (s: SetHandle<'T>) : 'T = minElement s
+let FSharpSet__get_MaximumElement (s: SetHandle<'T>) : 'T = maxElement s
+let FSharpSet_op_Addition (a: SetHandle<'T>) (b: SetHandle<'T>) : SetHandle<'T> = union a b
+let FSharpSet_op_Subtraction (a: SetHandle<'T>) (b: SetHandle<'T>) : SetHandle<'T> = difference a b

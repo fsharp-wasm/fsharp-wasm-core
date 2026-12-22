@@ -1,9 +1,5 @@
 namespace FSharp.Wasm.Actors
 
-// A note on the data structures: the workers and the results are lists here, where a `Map` would be the natural thing.  `Map<'K,'V>` as a record field is not yet compiled for WebAssembly GC
-// (docs/STATUS.md of fsharp-wasm, issue fsharp-wasm#33); this is written with lists until that is fixed and goes back to `Map` then.  The cost: an answer is found among the results in O(results),
-// which is fine for the hundreds of jobs a pool of a few workers has in flight at a time and not for a hundred thousand.
-
 /// Where a worker is: asked to start and not up yet, up, or dead and waiting for its supervisor's decision.
 type WorkerStatus =
     | Starting
@@ -47,8 +43,8 @@ type Pool<'Job, 'Result> =
       /// by id
       Workers: Worker<'Job> list
       Queue: (int * 'Job) list
-      /// (job id, result), the newest first
-      Results: (int * 'Result) list
+      /// the result of every job that is done, by job id
+      Results: Map<int, 'Result>
       /// how many jobs there are altogether
       Total: int
       /// how many jobs a worker may have in its mailbox
@@ -62,17 +58,17 @@ module Pool =
         let sup, _ = Supervisor.create strategy maxRestarts windowMs ids
         { Supervisor = sup
           Workers = ids |> List.map (fun i -> { Id = i; Status = Starting; InFlight = []; Done = 0; Restarts = 0 })
-          Queue = []; Results = []; Total = 0; Prefetch = max 1 prefetch; Failed = false },
+          Queue = []; Results = Map.empty; Total = 0; Prefetch = max 1 prefetch; Failed = false },
         ids |> List.map StartWorker
 
     /// The result of a job, once it has one.
     let result (job: int) (p: Pool<'Job, 'Result>) : 'Result option =
-        p.Results |> List.tryFind (fun (j, _) -> j = job) |> Option.map snd
+        Map.tryFind job p.Results
 
-    let private hasResult (job: int) (p: Pool<'Job, 'Result>) : bool = p.Results |> List.exists (fun (j, _) -> j = job)
+    let private hasResult (job: int) (p: Pool<'Job, 'Result>) : bool = Map.containsKey job p.Results
 
     /// Every job has its result.
-    let isDone (p: Pool<'Job, 'Result>) : bool = p.Total > 0 && p.Results.Length = p.Total
+    let isDone (p: Pool<'Job, 'Result>) : bool = p.Total > 0 && Map.count p.Results = p.Total
 
     let private worker (id: int) (p: Pool<'Job, 'Result>) : Worker<'Job> option = p.Workers |> List.tryFind (fun w -> w.Id = id)
     let private setWorker (w: Worker<'Job>) (p: Pool<'Job, 'Result>) : Pool<'Job, 'Result> =
@@ -116,7 +112,7 @@ module Pool =
             else
                 let credited = without |> List.map (fun w -> if w.Id = id && (p.Workers |> List.exists (fun x -> x.Id = id && List.exists (fun (j, _) -> j = job) x.InFlight)) then { w with Done = w.Done + 1 } else w)
                 // the job may be in the queue again (its worker was declared dead): it is not sent a second time
-                fill { p with Workers = credited; Results = (job, res) :: p.Results; Queue = p.Queue |> List.filter (fun (j, _) -> j <> job) }
+                fill { p with Workers = credited; Results = Map.add job res p.Results; Queue = p.Queue |> List.filter (fun (j, _) -> j <> job) }
         | Exited(id, now) ->
             match worker id p with
             | None -> p, []

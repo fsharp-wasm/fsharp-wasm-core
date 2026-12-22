@@ -322,8 +322,8 @@ Chars are `i32` (WasmGC has no native char type).
 
 | Feature                       | Status                            |
 | ----------------------------- | --------------------------------- |
-| `Map<'K,'V>` generic          | ❌ only `int` map via `Map.fs`    |
-| `Set<'T>` generic             | ❌ not yet                        |
+| `Map<'K,'V>` generic          | ✅ any key (2026-12-22, `Map.fs`, balanced) |
+| `Set<'T>` generic             | ✅ any element (2026-12-22, `Set.fs`)        |
 | `Dictionary<K,V>`             | ❌ not yet                        |
 | `seq { }` / `IEnumerable<T>`  | ❌ not yet (no lazy evaluation)   |
 | `async { }` / Tasks           | ❌ Sprint 18+                     |
@@ -342,7 +342,8 @@ Chars are `i32` (WasmGC has no native char type).
 | File         | Purpose                                                                  |
 | ------------ | ------------------------------------------------------------------------ |
 | `Interop.fs` | Wasm FFI stubs — `[<Import>]` + `nativeOnly` bindings for host functions |
-| `Map.fs`     | `Map<int, int>` BST — prototype for generic `Map<'K,'V>` (Sprint 17+)    |
+| `Map.fs`, `Set.fs` | `Map<'K,'V>` and `Set<'T>`: weight-balanced trees, instantiated per type by the compiler (2026-12-22) |
+| `List.fs`, `Array.fs`, `Seq2.fs` | the functions of `List` and `Array` that have no inline form (`zip3`, `transpose`, `scanBack`, …) |
 
 ### Adding a new BCL function
 
