@@ -2,7 +2,7 @@ namespace FSharp.Wasm.Persist
 
 /// A node of the trie.  A `Leaf` is a key with its value and sits as high as the key is the only one below that prefix; a `Branch` has a bitmap of the 32 slots that are used and one child for each,
 /// in the order of the bits.  A node is never changed after it was made: a write makes new nodes along one path.
-[<NoEquality; NoComparison>]
+[<NoComparison>]
 type MapNode<'T> =
     | Empty
     | Leaf of key: int * value: 'T
@@ -17,8 +17,9 @@ type Diff<'T> =
 
 /// A persistent map from `int` (a node id, a slot number) to a value: a trie that takes five bits of the key at every level, from the lowest, and keeps only the slots that are used (a bitmap and a
 /// packed array).  A write copies the path from the root to one leaf (at most seven small arrays; four for a million dense ids) and shares everything else, so a reader holds a frozen version while the
-/// writer goes on, and two versions are compared by skipping every subtree they share.  The shape of a trie depends on its keys only, not on the order they were added in.
-[<NoEquality; NoComparison>]
+/// writer goes on, and two versions are compared by skipping every subtree they share.  The shape of a trie depends on its keys only, not on the order they were added in, so two maps are equal when they have
+/// the same bindings (the comparison reads every one of them; `diff` is the cheap one).
+[<NoComparison>]
 type IntMap<'T> = { Count: int; Root: MapNode<'T> }
 
 module IntMap =
