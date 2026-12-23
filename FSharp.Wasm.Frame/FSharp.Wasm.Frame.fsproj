@@ -16,10 +16,12 @@
   <!-- the base library (Dictionary): a program that compiles this has it first in its compile list -->
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Hierarchy.fs" />
     <Compile Include="Cube.fs" />
     <Compile Include="Format.fs" />
+    <Compile Include="Table.fs" />
   </ItemGroup>
 </Project>
