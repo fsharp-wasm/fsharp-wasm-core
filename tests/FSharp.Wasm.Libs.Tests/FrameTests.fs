@@ -210,4 +210,106 @@ let format =
             Expect.equal (Format.millis 99.96) "100.0" "rounds up across a ten"
     ]
 
-let suites = [ hierarchy; cube; format ]
+// ── tables ──
+let private ok (r: Result<Table, string>) : Table = (match r with Ok t -> t | Error e -> failwith e)
+let private err (r: Result<Table, string>) : string = (match r with Error e -> e | Ok _ -> "")
+
+let private products =
+    ok (Table.make [ "Sku", Texts [| "A-1"; "A-2"; "B-1"; "B-2"; "C-1" |]
+                     "Group", Texts [| "chairs"; "chairs"; "tables"; "tables"; "lamps" |]
+                     "Price", Ints [| 4900L; 5900L; 12000L; 9900L; 2500L |]
+                     "Weight", Floats [| 3.5; 4.0; 22.5; 18.0; 1.2 |]
+                     "Live", Bools [| true; true; false; true; true |] ])
+
+let table =
+    testList "Table" [
+        testCase "a table is columns of one length, named once" <| fun () ->
+            Expect.equal products.Count 5 "rows"
+            Expect.equal (Table.names products) [ "Sku"; "Group"; "Price"; "Weight"; "Live" ] "names"
+            Expect.stringContains (err (Table.make [ "a", Ints [| 1L |]; "b", Ints [| 1L; 2L |] ])) "b has 2 rows" "uneven"
+            Expect.stringContains (err (Table.make [ "a", Ints [| 1L |]; "a", Ints [| 2L |] ])) "twice" "a name twice"
+            Expect.stringContains (err (Table.make [ "", Ints [||] ])) "no name" "a column without a name"
+            Expect.equal (Table.empty.Count, (Table.make []) |> Result.map (fun t -> t.Count)) (0, Ok 0) "no columns, no rows"
+        testCase "filter and take keep the rows in their order; slice is a page" <| fun () ->
+            let price = Table.ints "Price" products
+            let cheap = Table.filter (fun i -> price.[i] < 6000L) products
+            Expect.equal (Table.texts "Sku" cheap) [| "A-1"; "A-2"; "C-1" |] "under 60"
+            Expect.equal (Table.texts "Sku" (Table.take [| 4; 0; 0 |] products)) [| "C-1"; "A-1"; "A-1" |] "a row may be taken twice"
+            Expect.equal (Table.texts "Sku" (Table.slice 3 10 products)) [| "B-2"; "C-1" |] "a page at the end is short"
+            Expect.equal (Table.slice 9 2 products).Count 0 "past the end is empty"
+        testCase "sort: by one key or several, each up or down, stable, the number by its value and the text by its units" <| fun () ->
+            let by keys = Table.texts "Sku" (ok (Table.sortBy keys products))
+            Expect.equal (by [ "Price", Desc ]) [| "B-1"; "B-2"; "A-2"; "A-1"; "C-1" |] "price down"
+            Expect.equal (by [ "Group", Asc; "Price", Desc ]) [| "A-2"; "A-1"; "C-1"; "B-1"; "B-2" |] "group, then price down"
+            Expect.equal (by [ "Live", Asc ]) [| "B-1"; "A-1"; "A-2"; "B-2"; "C-1" |] "false before true, ties keep their order"
+            Expect.equal (by [ "Weight", Asc ]) [| "C-1"; "A-1"; "A-2"; "B-2"; "B-1" |] "floats"
+            let nan = ok (Table.make [ "x", Floats [| 2.0; nan; 1.0 |] ])
+            Expect.equal (Table.floats "x" (ok (Table.sortBy [ "x", Asc ] nan))).[0] 1.0 "a number first"
+            Expect.isTrue (System.Double.IsNaN (Table.floats "x" (ok (Table.sortBy [ "x", Asc ] nan))).[2]) "what is not a number last"
+            Expect.stringContains (err (Table.sortBy [ "Nope", Asc ] products)) "no column Nope" "an unknown column"
+        testCase "group by: the key columns, the groups in the order they appear, counts, sums, means, extremes" <| fun () ->
+            let g = ok (Table.groupBy [ "Group" ] [ "n", Reduce.Count; "total", Reduce.Sum "Price"; "mean weight", Reduce.Mean "Weight"; "dearest", Reduce.Max "Price"; "first sku", Reduce.Min "Sku" ] products)
+            Expect.equal (Table.names g) [ "Group"; "n"; "total"; "mean weight"; "dearest"; "first sku" ] "columns"
+            Expect.equal (Table.texts "Group" g) [| "chairs"; "tables"; "lamps" |] "first seen"
+            Expect.equal (Table.ints "n" g) [| 2L; 2L; 1L |] "count"
+            Expect.equal (Table.ints "total" g) [| 10800L; 21900L; 2500L |] "a sum of whole numbers is whole"
+            Expect.equal (Table.floats "mean weight" g) [| 3.75; 20.25; 1.2 |] "mean"
+            Expect.equal (Table.ints "dearest" g) [| 5900L; 12000L; 2500L |] "max keeps the type"
+            Expect.equal (Table.texts "first sku" g) [| "A-1"; "B-1"; "C-1" |] "min of text"
+            let two = ok (Table.groupBy [ "Group"; "Live" ] [ "n", Reduce.Count ] products)
+            Expect.equal (Table.ints "n" two) [| 2L; 1L; 1L; 1L |] "two keys: (chairs, true) (tables, false) (tables, true) (lamps, true)"
+            Expect.equal (Table.ints "n" (ok (Table.groupBy [] [ "n", Reduce.Count ] products))) [| 5L |] "no key: one group"
+            Expect.stringContains (err (Table.groupBy [ "Group" ] [ "x", Reduce.Sum "Sku" ] products)) "needs a column of numbers" "a sum of text"
+        testCase "group by tells keys apart that are alike as text" <| fun () ->
+            let t = ok (Table.make [ "a", Texts [| "a"; "a|b"; "a" |]; "b", Texts [| "b|c"; "c"; "b|c" |]; "v", Ints [| 1L; 2L; 3L |] ])
+            let g = ok (Table.groupBy [ "a"; "b" ] [ "s", Reduce.Sum "v" ] t)
+            Expect.equal (Table.ints "s" g) [| 4L; 2L |] "two groups, not one"
+        testCase "join: inner and left, many partners, a name that is taken, the key of the right left out" <| fun () ->
+            let stock = ok (Table.make [ "Sku", Texts [| "B-1"; "A-1"; "A-1"; "Z-9" |]; "Qty", Ints [| 3L; 5L; 7L; 1L |]; "Price", Ints [| 1L; 2L; 3L; 4L |] ])
+            let inner = ok (Table.join Inner "Sku" "Sku" stock products)
+            Expect.equal (Table.texts "Sku" inner) [| "A-1"; "A-1"; "B-1" |] "rows of the left that have a partner, a row once for each partner"
+            Expect.equal (Table.ints "Qty" inner) [| 5L; 7L; 3L |] "the partners in the order of the right"
+            Expect.equal (Table.names inner) [ "Sku"; "Group"; "Price"; "Weight"; "Live"; "Qty"; "right.Price" ] "a taken name is called right.…"
+            let left = ok (Table.join Left "Sku" "Sku" stock products)
+            Expect.equal (Table.texts "Sku" left) [| "A-1"; "A-1"; "A-2"; "B-1"; "B-2"; "C-1" |] "every row of the left"
+            Expect.equal (Table.ints "Qty" left) [| 5L; 7L; 0L; 3L; 0L; 0L |] "where there is no partner: the zero of the type"
+            Expect.stringContains (err (Table.join Inner "Price" "Sku" stock products)) "not of one type" "keys of two types"
+            Expect.stringContains (err (Table.join Inner "Nope" "Sku" stock products)) "no column Nope" "an unknown key"
+        testCase "select, add" <| fun () ->
+            let two = ok (Table.select [ "Weight"; "Sku" ] products)
+            Expect.equal (Table.names two) [ "Weight"; "Sku" ] "in the order asked for"
+            let more = ok (Table.add "Vat" (Ints (Table.ints "Price" products |> Array.map (fun p -> p * 19L / 100L))) products)
+            Expect.equal (Table.ints "Vat" more).[0] 931L "a new column"
+            let replaced = ok (Table.add "Price" (Ints [| 1L; 2L; 3L; 4L; 5L |]) products)
+            Expect.equal (Table.ints "Price" replaced) [| 1L; 2L; 3L; 4L; 5L |] "a column of that name is replaced"
+            Expect.stringContains (err (Table.add "x" (Ints [| 1L |]) products)) "1 rows" "a column of another length"
+            Expect.stringContains (err (Table.select [ "Nope" ] products)) "no column Nope" "an unknown column"
+        testCase "CSV: a table is written with its header, and read back with the types the columns have" <| fun () ->
+            let text = Table.toCsv products
+            Expect.equal text "Sku,Group,Price,Weight,Live\r\nA-1,chairs,4900,3.5,true\r\nA-2,chairs,5900,4,true\r\nB-1,tables,12000,22.5,false\r\nB-2,tables,9900,18,true\r\nC-1,lamps,2500,1.2,true\r\n" "the text"
+            let back = ok (Table.ofCsv text)
+            Expect.equal (Table.texts "Sku" back) (Table.texts "Sku" products) "text"
+            Expect.equal (Table.ints "Price" back) (Table.ints "Price" products) "whole numbers are Ints"
+            Expect.equal (Table.floats "Weight" back) [| 3.5; 4.0; 22.5; 18.0; 1.2 |] "numbers with a fraction are Floats (4 and 18 among them)"
+            Expect.equal (Table.bools "Live" back) (Table.bools "Live" products) "true and false are Bools"
+            Expect.stringContains (err (Table.ofCsv "a,b\n1")) "record 2 has 1 fields" "a ragged record"
+            Expect.stringStarts (err (Table.ofCsv "a,b\n\"1")) "2:1:" "what is not CSV says where"
+            let quoted = ok (Table.ofCsv "name,note\r\n\"Ada, L.\",\"two\r\nlines\"\r\n")
+            Expect.equal (Table.texts "note" quoted) [| "two\r\nlines" |] "a field with a line break"
+            Expect.equal (ok (Table.ofCsv "")).Count 0 "nothing is an empty table"
+        testCase "a million rows are grouped and sorted in the time of a plain loop (2000 here, checked against one)" <| fun () ->
+            let n = 2000
+            let mutable seed = 7
+            let next () = (seed <- (seed * 1103515245 + 12345) &&& 0x7fffffff; seed >>> 8)
+            let g = Array.init n (fun _ -> "g" + string (next () % 13))
+            let v = Array.init n (fun _ -> int64 (next () % 1000))
+            let t = ok (Table.make [ "g", Texts g; "v", Ints v ])
+            let sums = ok (Table.groupBy [ "g" ] [ "s", Reduce.Sum "v"; "n", Reduce.Count ] t)
+            let expected = g |> Array.mapi (fun i k -> k, v.[i]) |> Array.groupBy fst |> Array.map (fun (k, xs) -> k, (xs |> Array.sumBy snd), int64 xs.Length)
+            Expect.equal (Array.zip (Table.texts "g" sums) (Array.zip (Table.ints "s" sums) (Table.ints "n" sums)) |> Array.map (fun (k, (s, c)) -> k, s, c)) expected "the same groups, sums and counts"
+            let sorted = ok (Table.sortBy [ "v", Desc; "g", Asc ] t)
+            let sv = Table.ints "v" sorted
+            Expect.isTrue (sv |> Array.pairwise |> Array.forall (fun (a, b) -> a >= b)) "sorted down"
+    ]
+
+let suites = [ hierarchy; cube; format; table ]

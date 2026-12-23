@@ -16,5 +16,6 @@
     <Compile Include="Numbers.fs" />
     <Compile Include="Money.fs" />
     <Compile Include="Json.fs" />
+    <Compile Include="Csv.fs" />
   </ItemGroup>
 </Project>

@@ -167,4 +167,56 @@ let money =
             Expect.equal (Money.parse Currency.jpy "12.5") None "yen has no decimals"
     ]
 
-let suites : Test list = [ numbers; json; money ]
+let private rows (r: Result<string[][], string>) : string list list =
+    match r with
+    | Ok records -> records |> Array.map List.ofArray |> List.ofArray
+    | Error e -> failwith e
+
+let csv =
+    testList "Csv" [
+        testCase "records and fields: any line end, a last record without one, a blank line is no record" <| fun () ->
+            Expect.equal (rows (Csv.parse "a,b,c\r\n1,2,3\r\n")) [ [ "a"; "b"; "c" ]; [ "1"; "2"; "3" ] ] "CRLF"
+            Expect.equal (rows (Csv.parse "a,b\n1,2")) [ [ "a"; "b" ]; [ "1"; "2" ] ] "LF, no line end at the end"
+            Expect.equal (rows (Csv.parse "a\r1\r")) [ [ "a" ]; [ "1" ] ] "CR"
+            Expect.equal (rows (Csv.parse "a,b\n\n\n1,2\n")) [ [ "a"; "b" ]; [ "1"; "2" ] ] "blank lines"
+            Expect.equal (rows (Csv.parse "")) [] "nothing"
+            Expect.equal (rows (Csv.parse "\uFEFFx,y")) [ [ "x"; "y" ] ] "a byte order mark is not text"
+        testCase "empty fields are fields" <| fun () ->
+            Expect.equal (rows (Csv.parse ",\n,,")) [ [ ""; "" ]; [ ""; ""; "" ] ] "only separators"
+            Expect.equal (rows (Csv.parse "a,\n\"\"")) [ [ "a"; "" ]; [ "" ] ] "a trailing separator, and a quoted empty field alone"
+        testCase "quotes: a separator, a quote and a line break inside a field" <| fun () ->
+            Expect.equal (rows (Csv.parse "\"a,b\",\"he said \"\"hi\"\"\",\"two\r\nlines\"")) [ [ "a,b"; "he said \"hi\""; "two\r\nlines" ] ] "all three"
+            Expect.equal (rows (Csv.parse "\"x\"\ny")) [ [ "x" ]; [ "y" ] ] "a quoted field ends at the line end"
+        testCase "another separator: a semicolon, a tab" <| fun () ->
+            Expect.equal (rows (Csv.parseWith ';' "1,5;2\n3;4")) [ [ "1,5"; "2" ]; [ "3"; "4" ] ] "semicolon: the comma is text"
+            Expect.equal (rows (Csv.parseWith '\t' "a\tb c\n1\t2")) [ [ "a"; "b c" ]; [ "1"; "2" ] ] "tab"
+        testCase "what is not CSV is an error that says where" <| fun () ->
+            let err (r: Result<string[][], string>) = (match r with Error e -> e | Ok _ -> "")
+            Expect.stringStarts (err (Csv.parse "a,b\n1,\"open")) "2:3:" "a quote that is never closed"
+            Expect.stringStarts (err (Csv.parse "a,b\"c")) "1:4:" "a quote in the middle of a field"
+            Expect.stringStarts (err (Csv.parse "\"a\"b")) "1:4:" "text after the closing quote"
+        testCase "a written field is quoted only where it has to be, and what is written is read back" <| fun () ->
+            let records = [| [| "plain"; "a,b"; "say \"x\""; "two\nlines"; ""; " padded " |]; [| "é"; "日本"; "😀"; ";"; "\t"; "end" |] |]
+            let text = Csv.write records
+            Expect.equal text "plain,\"a,b\",\"say \"\"x\"\"\",\"two\nlines\",, padded \r\né,日本,😀,;,\t,end\r\n" "the text"
+            Expect.equal (rows (Csv.parse text)) (records |> Array.map List.ofArray |> List.ofArray) "and back"
+            Expect.equal (Csv.writeWith ';' [| [| "1,5"; "a;b" |] |]) "1,5;\"a;b\"\r\n" "the separator decides what is quoted"
+        testCase "random records are read back as they were written (500)" <| fun () ->
+            let alphabet = [| "a"; "b"; " "; ","; ";"; "\""; "\n"; "\r\n"; "x y"; "é"; "😀"; "" |]
+            let mutable seed = 99
+            let next () = (seed <- (seed * 1103515245 + 12345) &&& 0x7fffffff; (seed >>> 8))
+            let mutable bad = 0
+            for _ in 1 .. 500 do
+                let cols = 1 + next () % 4
+                let records =
+                    [| for _ in 1 .. 1 + next () % 4 ->
+                        [| for _ in 1 .. cols -> String.concat "" [ for _ in 1 .. next () % 5 -> alphabet.[next () % alphabet.Length] ] |] |]
+                // a record whose only field is empty is a blank line when written without quotes: it is not a record
+                let readable = records |> Array.filter (fun r -> not (r.Length = 1 && r.[0] = ""))
+                match Csv.parse (Csv.write records) with
+                | Ok back -> if back <> readable then bad <- bad + 1
+                | Error _ -> bad <- bad + 1
+            Expect.equal bad 0 "every record came back"
+    ]
+
+let suites : Test list = [ numbers; json; money; csv ]
