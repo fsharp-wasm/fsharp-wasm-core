@@ -217,6 +217,21 @@ module Table =
                 if r <> 0 then r else compare x y
             Ok(take (Array.sortWith cmp order) t)
 
+    /// The rows of a data view, as their places in `t`: those that `keep` accepts, in the order of `sort` (a column and whether it goes up) and then of the `ties` columns, all of it turned round
+    /// when the sort goes down; with no sort the `ties` columns decide, going up.  What an application's list does between its table and its screen: the same few lines for customers, orders,
+    /// anything, so they are here.  A column that is not in the table is an `Error`.
+    let view (keep: int -> bool) (sort: (string * bool) option) (ties: string list) (t: Table) : Result<int[], string> =
+        let kept = [| for i in 0 .. t.Count - 1 do if keep i then yield i |]
+        let direction (up: bool) : Order = if up then Asc else Desc
+        let keys =
+            match sort with
+            | Some(column, up) -> (column :: ties) |> List.map (fun n -> n, direction up)
+            | None -> ties |> List.map (fun n -> n, Asc)
+        take kept t
+        |> add "~row" (Ints(kept |> Array.map int64))
+        |> Result.bind (sortBy keys)
+        |> Result.map (fun sorted -> ints "~row" sorted |> Array.map int)
+
     /// One row for each distinct value of the `keys` columns, in the order the values first appear; the key columns, then one column for each aggregate, named as given.
     let groupBy (keys: string list) (aggs: (string * Reduce) list) (t: Table) : Result<Table, string> =
         let rec resolve (rest: string list) (acc: int list) : Result<int[], string> =

@@ -247,6 +247,16 @@ let table =
             Expect.equal (Table.floats "x" (ok (Table.sortBy [ "x", Asc ] nan))).[0] 1.0 "a number first"
             Expect.isTrue (System.Double.IsNaN (Table.floats "x" (ok (Table.sortBy [ "x", Asc ] nan))).[2]) "what is not a number last"
             Expect.stringContains (err (Table.sortBy [ "Nope", Asc ] products)) "no column Nope" "an unknown column"
+        testCase "view: the places of the rows that are kept, in the order of a sort and its tie-breakers, turned round when it goes down" <| fun () ->
+            let live = Table.bools "Live" products
+            let rows (keep: int -> bool) sort ties = (match Table.view keep sort ties products with Ok r -> r | Error e -> failwith e)
+            Expect.equal (rows (fun _ -> true) None [ "Sku" ]) [| 0; 1; 2; 3; 4 |] "no sort: the tie-breakers, going up"
+            Expect.equal (rows (fun _ -> true) (Some("Price", true)) [ "Sku" ]) [| 4; 0; 1; 3; 2 |] "by price up"
+            Expect.equal (rows (fun _ -> true) (Some("Price", false)) [ "Sku" ]) [| 2; 3; 1; 0; 4 |] "and down: all of it turned round"
+            Expect.equal (rows (fun i -> live.[i]) (Some("Group", true)) [ "Price" ]) [| 0; 1; 4; 3 |] "the kept rows only, a tie broken by the next column (chairs 4900 before 5900, tables 9900)"
+            Expect.equal (rows (fun _ -> true) (Some("Group", false)) [ "Sku" ]) [| 3; 2; 4; 1; 0 |] "down turns the ties round too"
+            Expect.equal (rows (fun _ -> false) None [ "Sku" ]) [||] "nothing kept, nothing shown"
+            Expect.stringContains (match Table.view (fun _ -> true) (Some("Nope", true)) [] products with Error e -> e | Ok _ -> "") "Nope" "a column that is not there"
         testCase "group by: the key columns, the groups in the order they appear, counts, sums, means, extremes" <| fun () ->
             let g = ok (Table.groupBy [ "Group" ] [ "n", Reduce.Count; "total", Reduce.Sum "Price"; "mean weight", Reduce.Mean "Weight"; "dearest", Reduce.Max "Price"; "first sku", Reduce.Min "Sku" ] products)
             Expect.equal (Table.names g) [ "Group"; "n"; "total"; "mean weight"; "dearest"; "first sku" ] "columns"
