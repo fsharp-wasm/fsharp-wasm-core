@@ -265,7 +265,8 @@ let textBuffer =
             Expect.equal (shown (TextBuf.insert "XY" (buf "abc" 1 1))) "aXY|bc" "in the middle"
             Expect.equal (shown (TextBuf.insert "-" (buf "abcd" 3 1))) "a-|d" "over a selection made backwards"
         testCase "a pasted text is one line" <| fun () ->
-            Expect.equal (TextBuf.line "a\r\nb\tc") "a  b c" "line breaks and tabs are spaces"
+            Expect.equal (TextBuf.line "a\r\nb\tc") "a b c" "a line break (CRLF is one) and a tab are a space each"
+            Expect.equal (TextBuf.line "a\n\nb") "a  b" "two line feeds are two"
             Expect.equal (shown (TextBuf.insert "1\n2" TextBuf.empty)) "1 2|" "pasted into a buffer"
         testCase "the caret moves by character, to the ends of the line, and a selection ends at the side of the motion" <| fun () ->
             let b = buf "hello" 2 2
