@@ -54,10 +54,10 @@ Escape is dropping the session. The DOM has its own caret (an input, `contentedi
 
 ### A line of text: `TextBuf` (since 2026-12-23)
 
-What the draft of a text is while it is typed, for the canvas, where there is no `<input>`: `{ Text; Caret; Anchor }` and the functions on it. `TextBuf.create`
+What the draft of a text is while it is typed, for the canvas, where there is no `<input>`: `{ Text; Caret; Anchor }` and the functions on it. `TextBuf.typed` (a text the platform made, control characters dropped), `TextBuf.create`
 (caret at the end) and `selectedAll` (a name just asked for: the first character replaces it); `insert` (replaces the selection, and a pasted text is one line), `delete`
 and `move` by `Char`, `Word` or `Line` in a `Way`, `moveTo` (a click or a drag, with `extend`), `selectAll`, `cut`, `selected`; and `key shift name`, which turns the key
-names of the toolkit (`"Left"`, `"Home"`, `"Backspace"`, `"Ctrl+Left"`, `"Ctrl+A"`) into those operations, or says `None` for a key that is the caller's (Enter, Escape,
+names of the toolkit (`"Left"`, `"Home"`, `"Backspace"`, `"Ctrl+Left"`, `"Ctrl+A"`, `"Ctrl+X"`, `"Space"`, a character) into those operations, or says `None` for a key that is the caller's (Enter, Escape,
 Tab, the up and down arrows). The clipboard is not here: `cut` and `selected` give the text, `insert` takes what is pasted. A position is a place between UTF-16 units and
 never inside a surrogate pair. Tested under .NET and as WasmGC (11 tests, 2000 random keys among them).
 

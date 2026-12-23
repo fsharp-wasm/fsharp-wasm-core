@@ -308,6 +308,14 @@ let textBuffer =
             let none, same = TextBuf.cut (buf "hello" 2 2)
             Expect.equal none "" "nothing selected, nothing cut"
             Expect.equal same (buf "hello" 2 2) "and nothing changed"
+        testCase "a character typed goes in at the caret, a control character is dropped, Space is a space, Ctrl+X cuts" <| fun () ->
+            Expect.equal (shown (press false "a" (buf "xy" 1 1))) "xa|y" "a character"
+            Expect.equal (shown (press false "Space" (buf "xy" 1 1))) "x |y" "the space"
+            Expect.equal (shown (TextBuf.typed "\n" (buf "xy" 1 1))) "x|y" "a line feed is not text"
+            Expect.equal (shown (TextBuf.typed "üß@" (buf "" 0 0))) "üß@|" "what the platform made of AltGr and a dead key"
+            Expect.equal (shown (press false "z" (TextBuf.selectedAll "name"))) "z|" "typed over a selection"
+            Expect.equal (shown (press false "Ctrl+X" (buf "hello" 4 1))) "h|o" "a cut"
+            Expect.isNone (TextBuf.key false "Ctrl+z" (buf "xy" 1 1)) "a chord that is not an editing one"
         testCase "the keys that are not the line's are the caller's" <| fun () ->
             for k in [ "Enter"; "Escape"; "Tab"; "Up"; "Down"; "F2"; "Ctrl+C"; "Ctrl+Z" ] do
                 Expect.isNone (TextBuf.key false k (buf "abc" 1 1)) k
