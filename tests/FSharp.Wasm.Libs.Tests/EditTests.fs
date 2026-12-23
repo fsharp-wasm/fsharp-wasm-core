@@ -316,6 +316,12 @@ let textBuffer =
             Expect.equal (shown (press false "z" (TextBuf.selectedAll "name"))) "z|" "typed over a selection"
             Expect.equal (shown (press false "Ctrl+X" (buf "hello" 4 1))) "h|o" "a cut"
             Expect.isNone (TextBuf.key false "Ctrl+z" (buf "xy" 1 1)) "a chord that is not an editing one"
+        testCase "a chord of the host: copy, cut and paste are the clipboard's, the others are keys; Shift is the host's own state" <| fun () ->
+            Expect.equal (TextBuf.chord "Ctrl+C") Chord.Copy "copy"
+            Expect.equal (TextBuf.chord "Ctrl+X") Chord.Cut "cut"
+            Expect.equal (TextBuf.chord "Ctrl+V") Chord.Paste "paste"
+            Expect.equal (TextBuf.chord "Ctrl+Shift+Left") (Chord.Press "Ctrl+Left") "Shift is not in the name"
+            Expect.equal (TextBuf.chord "Ctrl+A") (Chord.Press "Ctrl+A") "a key of the line"
         testCase "the keys that are not the line's are the caller's" <| fun () ->
             for k in [ "Enter"; "Escape"; "Tab"; "Up"; "Down"; "F2"; "Ctrl+C"; "Ctrl+Z" ] do
                 Expect.isNone (TextBuf.key false k (buf "abc" 1 1)) k
