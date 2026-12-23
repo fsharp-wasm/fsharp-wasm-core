@@ -15,5 +15,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Edit.fs" />
+    <Compile Include="Text.fs" />
   </ItemGroup>
 </Project>

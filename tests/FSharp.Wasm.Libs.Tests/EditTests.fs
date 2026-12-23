@@ -241,4 +241,98 @@ let inlineEdit =
             Expect.equal (show (fst (Option.get (History.undo shape d1 h1)))) (show doc) "undone"
     ]
 
-let suites : Test list = [ operations; drops; history; inlineEdit ]
+let private buf (text: string) (caret: int) (anchor: int) : TextBuf = { Text = text; Caret = caret; Anchor = anchor }
+let private shown (b: TextBuf) : string =
+    // the text with the caret as | and a selection in [ ]
+    let lo, hi = TextBuf.range b
+    if lo = hi then b.Text.Substring(0, lo) + "|" + b.Text.Substring lo
+    elif b.Caret = hi then b.Text.Substring(0, lo) + "[" + b.Text.Substring(lo, hi - lo) + "|]" + b.Text.Substring hi
+    else b.Text.Substring(0, lo) + "[|" + b.Text.Substring(lo, hi - lo) + "]" + b.Text.Substring hi
+
+let private press (shift: bool) (name: string) (b: TextBuf) : TextBuf =
+    match TextBuf.key shift name b with
+    | Some r -> r
+    | None -> failwith ("not the line's key: " + name)
+
+let textBuffer =
+    testList "A line of text being edited" [
+        testCase "a buffer opens with the caret at the end, or with all of it selected" <| fun () ->
+            Expect.equal (shown (TextBuf.create "abc")) "abc|" "caret at the end"
+            Expect.equal (shown (TextBuf.selectedAll "abc")) "[abc|]" "selected as a whole, the caret at its end"
+            Expect.equal (TextBuf.selected (TextBuf.selectedAll "abc")) "abc" "what is selected"
+        testCase "typing replaces the selection, and goes in at the caret" <| fun () ->
+            Expect.equal (shown (TextBuf.insert "x" (TextBuf.selectedAll "abc"))) "x|" "the first character replaces a name that was asked for"
+            Expect.equal (shown (TextBuf.insert "XY" (buf "abc" 1 1))) "aXY|bc" "in the middle"
+            Expect.equal (shown (TextBuf.insert "-" (buf "abcd" 3 1))) "a-|d" "over a selection made backwards"
+        testCase "a pasted text is one line" <| fun () ->
+            Expect.equal (TextBuf.line "a\r\nb\tc") "a  b c" "line breaks and tabs are spaces"
+            Expect.equal (shown (TextBuf.insert "1\n2" TextBuf.empty)) "1 2|" "pasted into a buffer"
+        testCase "the caret moves by character, to the ends of the line, and a selection ends at the side of the motion" <| fun () ->
+            let b = buf "hello" 2 2
+            Expect.equal (shown (press false "Left" b)) "h|ello" "left"
+            Expect.equal (shown (press false "Right" b)) "hel|lo" "right"
+            Expect.equal (shown (press false "Home" b)) "|hello" "home"
+            Expect.equal (shown (press false "End" b)) "hello|" "end"
+            Expect.equal (shown (press false "Left" (buf "hello" 0 0))) "|hello" "not past the start"
+            Expect.equal (shown (press false "Right" (buf "hello" 5 5))) "hello|" "not past the end"
+            Expect.equal (shown (press false "Left" (buf "hello" 4 1))) "h|ello" "left with a selection goes to its start"
+            Expect.equal (shown (press false "Right" (buf "hello" 1 4))) "hell|o" "right with a selection goes to its end"
+        testCase "Shift extends the selection from where it began" <| fun () ->
+            let b = buf "hello" 2 2
+            let r1 = press true "Right" (press true "Right" b)
+            Expect.equal (shown r1) "he[ll|]o" "two to the right"
+            Expect.equal (shown (press true "Left" r1)) "he[l|]lo" "one back"
+            Expect.equal (shown (press true "Home" r1)) "[|he]llo" "to the start, the anchor stays at 2"
+            Expect.equal (TextBuf.selected (press true "End" b)) "llo" "to the end"
+        testCase "a word is a run of letters, of other marks or of spaces, and a motion by word takes the spaces next to it" <| fun () ->
+            let t = "ab cd, ef"
+            Expect.equal (shown (press false "Ctrl+Right" (buf t 0 0))) "ab |cd, ef" "to the next word"
+            Expect.equal (shown (press false "Ctrl+Right" (buf t 3 3))) "ab cd|, ef" "over a word"
+            Expect.equal (shown (press false "Ctrl+Left" (buf t 9 9))) "ab cd, |ef" "back to the start of a word"
+            Expect.equal (shown (press false "Ctrl+Left" (buf t 7 7))) "ab cd|, ef" "back over the spaces and the mark"
+            Expect.equal (shown (press false "Ctrl+Right" (buf t 9 9))) "ab cd, ef|" "not past the end"
+        testCase "Backspace and Delete take the selection, or a character, or with Ctrl a word" <| fun () ->
+            Expect.equal (shown (press false "Backspace" (buf "abc" 2 2))) "a|c" "a character back"
+            Expect.equal (shown (press false "Delete" (buf "abc" 1 1))) "a|c" "a character forward"
+            Expect.equal (shown (press false "Backspace" (buf "abc" 0 0))) "|abc" "nothing before the start"
+            Expect.equal (shown (press false "Delete" (buf "abc" 3 3))) "abc|" "nothing after the end"
+            Expect.equal (shown (press false "Backspace" (buf "abcd" 3 1))) "a|d" "a selection goes first"
+            Expect.equal (shown (press false "Ctrl+Backspace" (buf "ab cd" 5 5))) "ab |" "a word back"
+            Expect.equal (shown (press false "Ctrl+Delete" (buf "ab cd" 0 0))) "|cd" "a word forward, with the space after it"
+        testCase "Ctrl+A selects all of it, cut gives the selection and takes it away" <| fun () ->
+            let a = press false "Ctrl+A" (buf "abc" 1 1)
+            Expect.equal (shown a) "[abc|]" "all of it, the caret at the end"
+            let taken, rest = TextBuf.cut (buf "hello" 4 1)
+            Expect.equal taken "ell" "the selection"
+            Expect.equal (shown rest) "h|o" "without it"
+            let none, same = TextBuf.cut (buf "hello" 2 2)
+            Expect.equal none "" "nothing selected, nothing cut"
+            Expect.equal same (buf "hello" 2 2) "and nothing changed"
+        testCase "the keys that are not the line's are the caller's" <| fun () ->
+            for k in [ "Enter"; "Escape"; "Tab"; "Up"; "Down"; "F2"; "Ctrl+C"; "Ctrl+Z" ] do
+                Expect.isNone (TextBuf.key false k (buf "abc" 1 1)) k
+        testCase "a pair of UTF-16 units is one character: the caret never stops between them" <| fun () ->
+            let t = "a\uD83D\uDE00b"
+            Expect.equal (TextBuf.move Forward Char false (buf t 1 1)).Caret 3 "right over the pair"
+            Expect.equal (TextBuf.move Back Char false (buf t 3 3)).Caret 1 "left over the pair"
+            Expect.equal (TextBuf.moveTo 2 false (buf t 0 0)).Caret 1 "a click between the units goes to the start of the character"
+            Expect.equal (TextBuf.delete Back Char (buf t 3 3)).Text "ab" "Backspace takes the whole pair"
+        testCase "random keys keep the caret and the anchor inside the text, on a boundary (2000 steps)" <| fun () ->
+            let keys = [| "Left"; "Right"; "Home"; "End"; "Backspace"; "Delete"; "Ctrl+Left"; "Ctrl+Right"; "Ctrl+Backspace"; "Ctrl+Delete"; "Ctrl+A" |]
+            let mutable seed = 4242
+            let mutable b = TextBuf.create "one two, three\uD83D\uDE00 four"
+            let mutable bad = 0
+            for _ in 1 .. 2000 do
+                seed <- next seed
+                let r = (seed >>> 8) % 14
+                b <-
+                    if r < 11 then press ((seed >>> 4) % 2 = 0) keys.[r] b
+                    elif r = 11 then TextBuf.insert "w\uD83D\uDE00" b
+                    elif r = 12 then TextBuf.insert "x" b
+                    else TextBuf.moveTo ((seed >>> 5) % (b.Text.Length + 3)) ((seed >>> 3) % 2 = 0) b
+                let onBoundary (i: int) = i >= 0 && i <= b.Text.Length && not (i > 0 && i < b.Text.Length && b.Text.[i] >= '\uDC00' && b.Text.[i] <= '\uDFFF' && b.Text.[i - 1] >= '\uD800' && b.Text.[i - 1] <= '\uDBFF')
+                if not (onBoundary b.Caret && onBoundary b.Anchor) then bad <- bad + 1
+            Expect.equal bad 0 "every position was in the text and not inside a pair"
+    ]
+
+let suites : Test list = [ operations; drops; history; inlineEdit; textBuffer ]
