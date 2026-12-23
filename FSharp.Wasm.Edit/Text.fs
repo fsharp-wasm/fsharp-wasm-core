@@ -164,3 +164,15 @@ module TextBuf =
         | "Space" when not chord -> Some (typed " " b)
         | k when not chord && k.Length = 1 -> Some (typed k b)
         | _ -> None
+
+    /// `key` with the clipboard of the host: Ctrl+C gives the selection to `copy`, Ctrl+X gives it and takes it away, Ctrl+V asks the host to `paste` (what the clipboard held comes back later, as a
+    /// text for `insert`: a clipboard is asynchronous).  The application that has a line of text and a clipboard is this and nothing else.
+    let keyWith (copy: string -> unit) (paste: unit -> unit) (shift: bool) (name: string) (b: TextBuf) : TextBuf option =
+        match name with
+        | "Ctrl+C" -> (if hasSelection b then copy (selected b)); Some b
+        | "Ctrl+X" ->
+            let text, rest = cut b
+            (if text <> "" then copy text)
+            Some rest
+        | "Ctrl+V" -> paste (); Some b
+        | _ -> key shift name b

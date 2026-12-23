@@ -63,3 +63,4 @@ All notable changes to this project are documented here.
   next to the generic `Collections/Map.fs`, an unused `Seq.fs` (the backend handles `Seq` itself), the empty `WasmGcModule.fs`
   and a shell script that had been committed as `current_interop_location.txt`.
 - 2026-12-23: `Chord` and `TextBuf.chord` in `FSharp.Wasm.Edit`: what a chord of the host asks for (a copy and a cut for the clipboard, a paste, or a key of `TextBuf.key`); it was written in accounting and is the same for every application with a text field. 321 of 321 under .NET and as WebAssembly GC.
+- 2026-12-23: `TextBuf.keyWith copy paste`: `key` with the clipboard of the host (Ctrl+C gives the selection to `copy`, Ctrl+X gives it and takes it away, Ctrl+V asks the host to `paste`); the SaaS fields and the storefront's code field are this. 322 of 322 under .NET and as WebAssembly GC.

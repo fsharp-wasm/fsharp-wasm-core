@@ -323,6 +323,20 @@ let textBuffer =
             Expect.equal (TextBuf.chord "Ctrl+V") Chord.Paste "paste"
             Expect.equal (TextBuf.chord "Ctrl+Shift+Left") (Chord.Press "Ctrl+Left") "Shift is not in the name"
             Expect.equal (TextBuf.chord "Ctrl+A") (Chord.Press "Ctrl+A") "a key of the line"
+        testCase "keyWith: a copy gives the selection to the host, a cut gives it and takes it away, a paste asks the host; every other key is the line's" <| fun () ->
+            let copied = ResizeArray<string>()
+            let asked = ref 0
+            let press name b = TextBuf.keyWith copied.Add (fun () -> asked.Value <- asked.Value + 1) false name b
+            let b = buf "hello" 4 1
+            Expect.equal (press "Ctrl+C" b |> Option.map shown) (Some (shown b)) "a copy leaves the line as it is"
+            Expect.equal (List.ofSeq copied) [ "ell" ] "and gives the selection"
+            Expect.equal (press "Ctrl+X" b |> Option.map shown) (Some "h|o") "a cut takes it away"
+            Expect.equal (List.ofSeq copied) [ "ell"; "ell" ] "and gives it too"
+            Expect.equal (press "Ctrl+C" (buf "hello" 2 2) |> Option.map shown) (Some (shown (buf "hello" 2 2))) "nothing selected: nothing to copy"
+            Expect.equal copied.Count 2 "the host was not asked to keep an empty text"
+            Expect.equal (press "Ctrl+V" b |> Option.map shown) (Some (shown b)) "a paste does not change the line itself"
+            Expect.equal asked.Value 1 "it asks the host"
+            Expect.equal (press "Left" b |> Option.map shown) (TextBuf.key false "Left" b |> Option.map shown) "the others are TextBuf.key"
         testCase "the keys that are not the line's are the caller's" <| fun () ->
             for k in [ "Enter"; "Escape"; "Tab"; "Up"; "Down"; "F2"; "Ctrl+C"; "Ctrl+Z" ] do
                 Expect.isNone (TextBuf.key false k (buf "abc" 1 1)) k
