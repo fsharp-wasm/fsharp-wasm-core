@@ -62,3 +62,4 @@ All notable changes to this project are documented here.
 - Duplicates and leftovers of the old directory: a second `Interop.fs` (the `Core/` one is the superset), an int-only `Map.fs`
   next to the generic `Collections/Map.fs`, an unused `Seq.fs` (the backend handles `Seq` itself), the empty `WasmGcModule.fs`
   and a shell script that had been committed as `current_interop_location.txt`.
+- 2026-12-23: `Chord` and `TextBuf.chord` in `FSharp.Wasm.Edit`: what a chord of the host asks for (a copy and a cut for the clipboard, a paste, or a key of `TextBuf.key`); it was written in accounting and is the same for every application with a text field. 321 of 321 under .NET and as WebAssembly GC.

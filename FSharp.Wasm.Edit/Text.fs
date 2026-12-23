@@ -19,7 +19,24 @@ type Way =
     | Back
     | Forward
 
+/// What a chord of the host asks for: a copy and a cut put text on the clipboard (the host has the clipboard, not this library), a paste asks the host for its text, every other chord is a key
+/// of `TextBuf.key`.
+[<RequireQualifiedAccess>]
+type Chord =
+    | Copy
+    | Cut
+    | Paste
+    | Press of string
+
 module TextBuf =
+
+    /// A chord of the host by its name (`"Ctrl+C"`, `"Ctrl+Left"`).  Shift is told apart by the host's own state of the modifiers (a key knows it as `shift`), so `Ctrl+Shift+Left` is `Ctrl+Left` here.
+    let chord (name: string) : Chord =
+        match name.Replace("Ctrl+Shift+", "Ctrl+") with
+        | "Ctrl+C" -> Chord.Copy
+        | "Ctrl+X" -> Chord.Cut
+        | "Ctrl+V" -> Chord.Paste
+        | other -> Chord.Press other
 
     let private isHigh (c: char) = c >= '\uD800' && c <= '\uDBFF'
     let private isLow (c: char) = c >= '\uDC00' && c <= '\uDFFF'
@@ -80,8 +97,8 @@ module TextBuf =
     let hasSelection (b: TextBuf) : bool = b.Caret <> b.Anchor
     let selected (b: TextBuf) : string = let lo, hi = range b in b.Text.Substring(lo, hi - lo)
 
-    /// A text for one line: a line break, a tab and the other control characters become a space each, so that what is pasted from several lines is one line.
-    let line (s: string) : string = System.String(s.ToCharArray() |> Array.map (fun c -> if c < ' ' || c = '\u007F' then ' ' else c))
+    /// A text for one line: a line break (CRLF is one), a tab and the other control characters become a space each, so that what is pasted from several lines is one line.
+    let line (s: string) : string = System.String(s.Replace("\r\n", "\n").ToCharArray() |> Array.map (fun c -> if c < ' ' || c = '\u007F' then ' ' else c))
 
     /// Put the caret at `i` (a click, a drag): the selection stays from where it was when `extend`, else it is gone.
     let moveTo (i: int) (extend: bool) (b: TextBuf) : TextBuf =
