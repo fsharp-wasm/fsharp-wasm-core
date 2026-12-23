@@ -623,7 +623,27 @@ let snapshots =
                     d.Apply undone.Inverse |> ignore
                 Expect.equal (shot d.Snapshot) (live d) $"step {step}"
             d.TrackWorld false
-            Expect.equal (World.nodes d.Snapshot) [||] "not tracked: nothing"
+            Expect.equal (shot d.Snapshot) (live d) "forgotten, the next snapshot is built from the live state again"
+            for _ in 1 .. 20 do someEdits ids pick d 1 |> ignore
+            Expect.equal (shot d.Snapshot) (live d) "and the one after it from what changed"
+        testCase "without TrackWorld: the first snapshot is built, the next ones are made from what changed, and every one held stays as it was" <| fun () ->
+            let pick = draw 53L
+            let d = Doc(1)
+            let _, ids = madeBy d
+            let live, shot = fingerprint (List.ofArray ids), worldFingerprint (List.ofArray ids)
+            let held = ResizeArray<World * string>()
+            for round in 1 .. 60 do
+                for _ in 1 .. (round % 7) + 1 do someEdits ids pick d 1 |> ignore
+                if round % 3 <> 0 then held.Add((d.Snapshot, live d))
+            Expect.isTrue (held.Count > 20) "there are snapshots to compare"
+            for (w, was) in held do Expect.equal (shot w) was "a snapshot taken earlier says what the graph said then"
+            Expect.equal (shot d.Snapshot) (live d) "and the last says what it says now"
+        testCase "two snapshots with nothing between them are the same value, and a snapshot of a graph that was not touched does not make a new world" <| fun () ->
+            let d = Doc(1)
+            let _, ids = madeBy d
+            let a = d.Snapshot
+            let b = d.Snapshot
+            Expect.isTrue (obj.ReferenceEquals(a, b)) "the same root"
         testCase "replicas that converged have the same snapshot" <| fun () ->
             let pick = draw 41L
             let a, b = Doc(1), Doc(2)
