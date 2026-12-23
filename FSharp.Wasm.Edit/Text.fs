@@ -124,9 +124,15 @@ module TextBuf =
     /// What a cut gives: the selected text for the clipboard, and the buffer without it.
     let cut (b: TextBuf) : string * TextBuf = selected b, (if hasSelection b then insert "" b else b)
 
-    /// What the keys of the toolkit do to a line (the names are those of the host: `"Left"`, `"Backspace"`, `"Ctrl+A"`).  `None` is a key that is not the line's: Enter, Escape,
-    /// Tab, the up and down arrows, a chord that is not an editing one; the caller's.  A text is a character typed: `insert`.  Ctrl+C, Ctrl+X and Ctrl+V reach the clipboard
-    /// and are not decided here: `cut` and `selected` give the text, `insert` takes what is pasted.
+    /// A text that was typed goes in at the caret, replacing the selection: what the platform made of the keys (a character, an umlaut, `@` of AltGr).  A control character is not text and is
+    /// dropped (what is pasted is another matter: `insert` makes its line breaks spaces).
+    let typed (text: string) (b: TextBuf) : TextBuf =
+        let clean = System.String(text.ToCharArray() |> Array.filter (fun c -> c >= ' ' && c <> '\u007F'))
+        if clean = "" then b else insert clean b
+
+    /// What the keys of the toolkit do to a line (the names are those of the host: `"Left"`, `"Backspace"`, `"Ctrl+A"`, `"Space"`, a character `"a"`).  `None` is a key that is not the line's:
+    /// Enter, Escape, Tab, the up and down arrows, a chord that is not an editing one; the caller's.  Ctrl+X takes the selection away (the host has put it on the clipboard before it asks);
+    /// Ctrl+C and Ctrl+V are the clipboard's: `selected` gives the text to copy, `insert` takes what is pasted.
     let key (shift: bool) (name: string) (b: TextBuf) : TextBuf option =
         let plain, chord = (if name.StartsWith "Ctrl+" then name.Substring 5, true else name, false)
         match plain with
@@ -137,4 +143,7 @@ module TextBuf =
         | "Backspace" -> Some (delete Back (if chord then Word else Char) b)
         | "Delete" -> Some (delete Forward (if chord then Word else Char) b)
         | "A" when chord -> Some (selectAll b)
+        | "X" when chord -> Some (snd (cut b))
+        | "Space" when not chord -> Some (typed " " b)
+        | k when not chord && k.Length = 1 -> Some (typed k b)
         | _ -> None
