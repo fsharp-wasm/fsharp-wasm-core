@@ -71,7 +71,8 @@ type FieldSnap =
     | Reg of value: Atom * stamp: int64
     | Entries of StrMap<Atom * int64>
     | Items of SnapItem[]
-    | Col of Vec<float>
+    /// the values, and the epoch of the live column they were read at (an append does not change it: the tail is pushed; anything else makes the vector again)
+    | Col of data: Vec<float> * epoch: int
 
 /// A node in a snapshot.
 type NodeSnap = { Kind: string; Created: bool; Alive: bool; Fields: StrMap<FieldSnap> }
@@ -109,7 +110,7 @@ module World =
         match field id name w with
         | Some (Items xs) -> xs |> Array.filter (fun i -> not i.Dead) |> Array.map (fun i -> i.Atom)
         | _ -> [||]
-    let column (id: int) (name: string) (w: World) : Vec<float> = match field id name w with Some (Col v) -> v | _ -> Vec.empty
+    let column (id: int) (name: string) (w: World) : Vec<float> = match field id name w with Some (Col (v, _)) -> v | _ -> Vec.empty
     let columnData (id: int) (name: string) (w: World) : float[] = column id name w |> Vec.toArray
 
 /// A step of someone: what they did (`Ops`, in order) and a word for it (`Label`).
@@ -234,9 +235,11 @@ type Doc(actor: int) =
             if at < 0 && l.Items.[i].Stamp = stamp then at <- i
         at
 
-    // a persistent mirror of the state, kept only when asked for (`TrackWorld`): what `Snapshot` hands out
-    let mutable tracked = false
-    let mutable world : World = World.empty
+    // The persistent world that `Snapshot` hands out.  It is not kept in step with every edit: it is built from the live state when it is first asked for, and from then on an edit only notes
+    // what it touched (`dirty`: a node, and in it a field, or an entry of a map as `field` + NUL + `key`), and the next `Snapshot` makes the world again from exactly that.  What a snapshot
+    // costs is what changed since the one before, and a document nobody takes a snapshot of pays nothing.
+    let mutable world : World option = None
+    let dirty = Dictionary<int, HashSet<string>>()
 
     /// Do one edit: the edit as it was taken (stamped), and the edits that undo it (none when it changed nothing).
     let applyLive (op: Op) : Op * Op list =
@@ -347,53 +350,90 @@ type Doc(actor: int) =
                 (op, [ Write (id, field, at, before) ])
 
 
-    let putNode (id: int) (change: NodeSnap -> NodeSnap) : unit =
-        let n = node id
-        let current =
-            match IntMap.tryFind id world.Nodes with
-            | Some x -> x
-            | None -> { Kind = n.Kind; Created = n.Created; Alive = n.Alive.Peek; Fields = StrMap.empty }
-        world <- { Nodes = IntMap.add id (change { current with Kind = n.Kind; Created = n.Created; Alive = n.Alive.Peek }) world.Nodes }
-
-    let putField (id: int) (name: string) (change: FieldSnap option -> FieldSnap) : unit =
-        putNode id (fun snap -> { snap with Fields = StrMap.add name (change (StrMap.tryFind name snap.Fields)) snap.Fields })
-
     let snapItem (i: Item) : SnapItem = { SnapItem.Stamp = i.Stamp; Atom = i.Atom; Dead = i.Dead }
 
     let columnOf (c: Col) : Vec<float> = Vec.ofArray (Array.sub c.Data 0 c.Count)
 
-    /// What the edit did to the state, in the persistent mirror: read from the live state after it, so that the rules of the merge are written once.  A write changes the path to what it touched
-    /// (a register, a key of a map, a value of a column) and shares the rest; an edit of a list makes its array again.
-    let mirror (op: Op) : unit =
+    /// A field of a node as the world keeps it, read from the live state; `before` is what the world had of it, which a column and a map reuse.
+    let fieldSnap (before: FieldSnap option) (live: Field) : FieldSnap =
+        match live with
+        | One r -> Reg (r.Source.Peek, r.Stamp)
+        | Many e -> Entries (e.Registers |> Seq.fold (fun m r -> StrMap.add r.Key (r.Value.Source.Peek, r.Value.Stamp) m) StrMap.empty)
+        | List l -> Items (l.Items |> Seq.map snapItem |> Array.ofSeq)
+        | Column c ->
+            match before with
+            | Some (Col (v, epoch)) when epoch = c.Epoch && Vec.length v <= c.Count ->
+                let mutable grown = v
+                for i in Vec.length v .. c.Count - 1 do grown <- Vec.push c.Data.[i] grown
+                Col (grown, epoch)
+            | _ -> Col (columnOf c, c.Epoch)
+
+    let nodeSnap (n: NodeState) : NodeSnap =
+        { Kind = n.Kind; Created = n.Created; Alive = n.Alive.Peek
+          Fields = n.Fields |> Seq.fold (fun m f -> StrMap.add f.Key (fieldSnap None f.Value) m) StrMap.empty }
+
+    // the sets of tags of the nodes that were flushed are kept for the next ones: a document that is snapshotted often would otherwise make one per node and per snapshot
+    let spare = Stack<HashSet<string>>()
+
+    /// What an edit touched, noted for the next snapshot: the node, and its field.  An entry of a map is noted by its key only when the map is a large one (more than 16 keys): a small one is
+    /// made again whole, which costs less than the text of the tag.
+    let touch (op: Op) : unit =
+        let note (id: int) (tag: string) =
+            match dirty.TryGetValue id with
+            | true, tags -> if tag <> "" then tags.Add tag |> ignore
+            | _ ->
+                let tags = if spare.Count > 0 then spare.Pop() else HashSet<string>()
+                if tag <> "" then tags.Add tag |> ignore
+                dirty.[id] <- tags
         match op with
-        | Create (id, _) | Delete id | Revive id -> putNode id (fun snap -> snap)
-        | Set (id, field, _, _) ->
-            let r = register id field
-            putField id field (fun _ -> Reg (r.Source.Peek, r.Stamp))
+        | Create (id, _) | Delete id | Revive id -> note id ""
+        | Set (id, field, _, _) | Insert (id, field, _, _, _) | Drop (id, field, _) | Restore (id, field, _)
+        | Append (id, field, _) | Truncate (id, field, _) | Write (id, field, _, _) -> note id field
         | Put (id, field, key, _, _) ->
-            let r = entry (entries id field) key
-            putField id field (fun cur ->
-                let m = match cur with Some (Entries m) -> m | _ -> StrMap.empty
-                Entries (StrMap.add key (r.Source.Peek, r.Stamp) m))
-        | Insert (id, field, _, _, _) | Drop (id, field, _) | Restore (id, field, _) ->
-            let l = items id field
-            putField id field (fun _ -> Items (l.Items |> Seq.map snapItem |> Array.ofSeq))
-        | Append (id, field, values) ->
-            let c = column id field
-            putField id field (fun cur ->
-                let before = c.Count - values.Length
-                let v = match cur with Some (Col v) when Vec.length v = before -> v | _ -> Vec.ofArray (Array.sub c.Data 0 before)
-                Col (Array.fold (fun acc x -> Vec.push x acc) v values))
-        | Truncate (id, field, _) -> putField id field (fun _ -> Col (columnOf (column id field)))
-        | Write (id, field, at, values) ->
-            let c = column id field
-            putField id field (fun cur ->
-                let v = match cur with Some (Col v) when Vec.length v = c.Count -> v | _ -> columnOf c
-                Col (values |> Array.mapi (fun i x -> (at + i, x)) |> Array.fold (fun acc (i, x) -> Vec.set i x acc) v))
+            if (entries id field).Registers.Count > 16 then note id (field + "\000" + key) else note id field
+
+    /// The world as of now: the one before with what changed since made again from the live state.
+    let flush () : World =
+        match world with
+        | None ->
+            let built = { Nodes = nodes |> Seq.fold (fun m kv -> IntMap.add kv.Key (nodeSnap kv.Value) m) IntMap.empty }
+            dirty.Clear()
+            world <- Some built
+            built
+        | Some w when dirty.Count = 0 -> w
+        | Some w ->
+            let mutable all = w.Nodes
+            for kv in dirty do
+                match nodes.TryGetValue kv.Key with
+                | true, live ->
+                    match IntMap.tryFind kv.Key all with
+                    | None -> all <- IntMap.add kv.Key (nodeSnap live) all
+                    | Some current ->
+                        let mutable fields = current.Fields
+                        for tag in kv.Value do
+                            let cut = tag.IndexOf '\000'
+                            let field, key = (if cut < 0 then tag, "" else tag.Substring(0, cut), tag.Substring(cut + 1))
+                            match live.Fields.TryGetValue field with
+                            | true, Many e when cut >= 0 ->
+                                let before = match StrMap.tryFind field fields with Some (Entries m) -> m | _ -> StrMap.empty
+                                match e.Registers.TryGetValue key with
+                                | true, r -> fields <- StrMap.add field (Entries (StrMap.add key (r.Source.Peek, r.Stamp) before)) fields
+                                | _ -> ()
+                            | true, f -> fields <- StrMap.add field (fieldSnap (StrMap.tryFind field fields) f) fields
+                            | _ -> ()
+                        all <- IntMap.add kv.Key { Kind = live.Kind; Created = live.Created; Alive = live.Alive.Peek; Fields = fields } all
+                | _ -> ()
+            for tags in dirty.Values do
+                tags.Clear()
+                spare.Push tags
+            dirty.Clear()
+            let next = { Nodes = all }
+            world <- Some next
+            next
 
     let apply (op: Op) : Op * Op list =
         let result = applyLive op
-        if tracked then mirror op
+        if world.IsSome then touch op
         result
 
     member _.Engine : Engine = engine
@@ -501,32 +541,18 @@ type Doc(actor: int) =
     /// connection.  Without one the stamps only count.
     member _.UseWallClock(now: unit -> int64) : unit = wall <- now
 
-    /// Keep the state in a persistent mirror from now on (`true`, built from what is there) or stop (`false`): `Snapshot` is a value of it.  A mirror costs the work of a write on the persistent
-    /// structures (the path of one register, key or value; a list is made again), which is why it is asked for and not always there.
+    /// Build the persistent world now (`true`) and note what changes from here on, or forget it (`false`).  It is not needed: the first `Snapshot` does the same.  It is for a document whose
+    /// first snapshot should not be the one that takes the time (the world of 100 000 nodes is built in a few hundred milliseconds).
     member _.TrackWorld(on: bool) : unit =
-        if on && not tracked then
-            tracked <- true
-            let mutable all = IntMap.empty
-            for kv in nodes do
-                let n = kv.Value
-                let mutable fields = StrMap.empty
-                for f in n.Fields do
-                    let snap =
-                        match f.Value with
-                        | One r -> Reg (r.Source.Peek, r.Stamp)
-                        | Many e -> Entries (e.Registers |> Seq.fold (fun m r -> StrMap.add r.Key (r.Value.Source.Peek, r.Value.Stamp) m) StrMap.empty)
-                        | List l -> Items (l.Items |> Seq.map snapItem |> Array.ofSeq)
-                        | Column c -> Col (columnOf c)
-                    fields <- StrMap.add f.Key snap fields
-                all <- IntMap.add kv.Key { Kind = n.Kind; Created = n.Created; Alive = n.Alive.Peek; Fields = fields } all
-            world <- { Nodes = all }
-        elif not on then
-            tracked <- false
-            world <- World.empty
+        if on then flush () |> ignore
+        else
+            world <- None
+            dirty.Clear()
 
-    /// The graph as it is now, as a value that stays as it is: what a worker or an agent reads while the document goes on.  Taking it costs nothing (it is the root of the mirror); it is empty unless
-    /// `TrackWorld true` was called.
-    member _.Snapshot : World = world
+    /// The graph as it is now, as a value that stays as it is: what a worker or an agent reads while the document goes on, what a checkpoint keeps, and what `IntMap.diff` compares with another
+    /// (it skips what two versions share).  The first one is built from the live state; each after it is made from what changed since the one before, so it costs that and not the size of the
+    /// document; and a document nobody takes a snapshot of pays nothing for them.  The live state stays what the engine runs on (its calcs are incremental, and a write is a write in place).
+    member _.Snapshot : World = flush ()
 
     member _.Apply(patch: Patch) : Applied =
         let taken = ResizeArray<Op>()
