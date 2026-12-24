@@ -44,13 +44,14 @@ let splices =
                 let b, undo = Lines.apply (splice (p ()) (p ()) (text (randomLines ()))) a
                 if text (fst (Lines.apply undo b)) <> text a then ok <- false
             Expect.isTrue ok "inverse"
-        testCase "positions follow an edit, and an insertion at a position goes to the side asked for" <| fun () ->
+        testCase "the ends of a mark follow an edit: inserted at an edge is outside, replaced is inside" <| fun () ->
             let s = splice (pos 1 2) (pos 1 4) "abc\nd"
             Expect.equal (Splice.move false s (pos 0 9)) (pos 0 9) "before"
             Expect.equal (Splice.move false s (pos 1 5)) (pos 2 2) "behind, same line"
             Expect.equal (Splice.move false s (pos 3 1)) (pos 4 1) "below"
-            Expect.equal (Splice.move false s (pos 1 3)) (pos 1 2) "inside, left"
-            Expect.equal (Splice.move true s (pos 1 3)) (pos 2 1) "inside, right"
+            Expect.equal (Splice.move true s (pos 1 3)) (pos 1 2) "a start inside"
+            Expect.equal (Splice.move false s (pos 1 3)) (pos 2 1) "an end inside"
+            Expect.equal (Splice.move true s (pos 1 2), Splice.move false s (pos 1 4)) (pos 1 2, pos 2 1) "a mark that is replaced covers the new text"
             let insert = splice (pos 0 2) (pos 0 2) "++"
             Expect.equal (Splice.move false insert (pos 0 2)) (pos 0 2) "end of a mark stays"
             Expect.equal (Splice.move true insert (pos 0 2)) (pos 0 4) "start of a mark moves"

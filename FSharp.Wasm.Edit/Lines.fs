@@ -30,16 +30,17 @@ module Splice =
             else col <- col + 1
         { Line = line; Col = col }
 
-    /// Where `p` is after the splice.  A place inside what was replaced goes to the start of the new text, or to its end when it `sticksRight`; the same chooses the side of an insertion at `p`
-    /// (the start of a marked passage sticks right and its end left: what is typed at its edges is outside it).
-    let move (sticksRight: bool) (s: Splice) (p: Pos) : Pos =
+    /// Where an end of a marked passage is after the splice.  Text that is inserted at an edge stays outside the passage, text that replaces something of the passage is inside it: a start inside what
+    /// was replaced goes to the start of the new text, an end to its end.  A caret or a place on its own is an end.
+    let move (isStart: bool) (s: Splice) (p: Pos) : Pos =
         let newEnd = endOf s.From s.Text
         if Pos.before p s.From then p
-        elif Pos.before s.To p || (p = s.To && sticksRight) then
+        elif Pos.before s.To p then
             if p.Line = s.To.Line then { Line = newEnd.Line; Col = newEnd.Col + (p.Col - s.To.Col) }
             else { p with Line = p.Line + (newEnd.Line - s.To.Line) }
-        elif p = s.From && not sticksRight then p
-        elif sticksRight then newEnd
+        elif s.From = s.To then (if isStart then newEnd else p)
+        elif p = s.From then p
+        elif p = s.To || not isStart then newEnd
         else s.From
 
 module Lines =
