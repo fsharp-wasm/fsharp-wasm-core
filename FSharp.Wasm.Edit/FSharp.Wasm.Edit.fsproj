@@ -16,5 +16,7 @@
   <ItemGroup>
     <Compile Include="Edit.fs" />
     <Compile Include="Text.fs" />
+    <Compile Include="Lines.fs" />
+    <Compile Include="Diff.fs" />
   </ItemGroup>
 </Project>
