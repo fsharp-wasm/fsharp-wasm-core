@@ -12,6 +12,7 @@
 
        A program that wants only part of the library sets `FSharpWasmCoreOnly` to the groups it needs
        (Interop;Bcl;Option;Result;Collections;Lists;Math); the default is Collections, which is what programs need to share.
+       The exception classes come with Collections too: what a collection raises is then a class a handler can name.
        Bcl is the System.* surface written in F# (Exception types, System.Math, interfaces, Task, runtime helpers). -->
   <PropertyGroup>
     <FSharpWasmCoreDir Condition="'$(FSharpWasmCoreDir)' == ''">$(MSBuildThisFileDirectory)</FSharpWasmCoreDir>
@@ -20,7 +21,7 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Interop.fs"                                  Condition="$(FSharpWasmCoreOnly.Contains('Interop'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Interfaces.fs"                               Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
-    <Compile Include="$(MSBuildThisFileDirectory)Exception.fs"                                Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
+    <Compile Include="$(MSBuildThisFileDirectory)Exception.fs"                                Condition="$(FSharpWasmCoreOnly.Contains('Bcl')) Or $(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math.fs"                                     Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Option.fs"                                   Condition="$(FSharpWasmCoreOnly.Contains('Option'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Result.fs"                                   Condition="$(FSharpWasmCoreOnly.Contains('Result'))" />
