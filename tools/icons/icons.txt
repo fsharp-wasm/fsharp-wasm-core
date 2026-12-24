@@ -117,3 +117,10 @@ log-out
 cloud
 chart-line
 bell
+# logistics
+truck
+boxes
+receipt-text
+warehouse
+cloud-off
+refresh-cw
