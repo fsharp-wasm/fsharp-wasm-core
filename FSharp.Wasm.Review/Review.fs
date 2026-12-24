@@ -3,6 +3,7 @@ namespace FSharp.Wasm.Review
 open System.Collections.Generic
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Graph
+open FSharp.Wasm.Persist
 
 /// A review being worked on, kept in a `Doc` of the data layer: the lines are nodes (so that two who edit different lines do not undo each other), a comment is a node that refers to the nodes of
 /// the lines its passage starts and ends on (so that it moves with them), and every change is a patch: undone, sent and applied elsewhere like any other.
@@ -308,6 +309,14 @@ type Review(actor: int, start: Snapshot) =
             tx.Set(id, "before", Text before)
             tx.Set(id, "after", Text after)
             anchor tx id ids r)
+
+    /// How many steps the review has taken, its own and those from elsewhere: where `Since` reads from.
+    member _.Steps : int = Journal.count timeline.Journal
+
+    /// The patches of this actor's own steps from step `first` on (typing, undo and redo among them): what another place takes with `Receive` to follow.
+    member _.Since(first: int) : Patch list =
+        [ for e in Journal.since first timeline.Journal do
+            if not e.Remote then yield e.Patch ]
 
     /// A patch made elsewhere (another tab, another person).
     member _.Receive(patch: Patch) : unit =

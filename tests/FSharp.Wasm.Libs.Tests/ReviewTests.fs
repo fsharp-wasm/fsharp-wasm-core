@@ -173,6 +173,22 @@ let exchange =
                 | Ok x -> (x.Verdicts |> List.map (fun v -> v.Id, v.Outcome)), x.Unrequested.Length
             Expect.equal (read "Ship the compiler on 3 March.") ([ id, Applied ], 0) "the preposition goes with the date"
             Expect.equal (read "Ship the library in March.") ([ id, Untouched ], 1) "a word further off does not"
+        testCase "what one did since a step is what another takes to follow, typing and undo among it" <| fun () ->
+            let a, b = Review(1, "x", "one\ntwo"), Review(2, "x", "one\ntwo")
+            let follow (from: int) =
+                for p in a.Since from do b.Receive p
+                a.Steps
+            a.Type { From = pos 1 3; To = pos 1 3; Text = "!" }
+            let id = a.Add(Some { From = pos 0 0; To = pos 0 3 }, Kind.Change, "say 1", You, 1L)
+            let at = follow 0
+            Expect.equal b.Lines a.Lines "the typed letter arrived"
+            Expect.equal (b.TryComment id |> Option.map (fun c -> c.Body)) (Some "say 1") "and the comment, under the same id"
+            b.Type { From = pos 0 0; To = pos 0 0; Text = ">" }
+            a.Undo() |> ignore
+            follow at |> ignore
+            Expect.equal (b.TryComment id) None "the undo of the comment arrived"
+            Expect.equal b.Lines.[0] ">one" "what the other typed stays"
+            Expect.equal (b.Since 0 |> List.length) 1 "what was received is not passed on as one's own"
         testCase "an answer without a document is refused" <| fun () ->
             Expect.isTrue (match Response.read (fresh ()).Snapshot "sorry" with Error _ -> true | Ok _ -> false) "refused"
     ]
