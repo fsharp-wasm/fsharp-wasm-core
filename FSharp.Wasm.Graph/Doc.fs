@@ -245,6 +245,8 @@ type Doc(actor: int) =
     let applyLive (op: Op) : Op * Op list =
         match op with
         | Create (id, kind) ->
+            // a document made again from its patches meets the ids it gave out before: `NewId` goes on after them
+            if id % 1024 = actor && id / 1024 > counter then counter <- id / 1024
             let n = node id
             n.Kind <- kind
             if n.Created then (op, [])
