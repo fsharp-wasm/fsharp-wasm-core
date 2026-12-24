@@ -80,6 +80,9 @@ type OutOfMemoryException(message: string) =
 type AssertionException(message: string) =
     inherit Exception(message)
 
+// where .NET declares it: `with :? KeyNotFoundException` under `open System.Collections.Generic` names this class
+namespace System.Collections.Generic
+
 type KeyNotFoundException(message: string) =
-    inherit Exception(message)
+    inherit System.Exception(message)
     new() = KeyNotFoundException("The given key was not present in the dictionary.")

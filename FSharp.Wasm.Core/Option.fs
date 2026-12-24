@@ -44,7 +44,7 @@ let isSome (opt: 'a option) : bool =
 let get (opt: 'a option) : 'a =
     match opt with
     | Some x -> x
-    | None   -> failwith "Option.get called on None"
+    | None   -> invalidArg "option" "The option value was None"
 
 /// Apply a side-effecting function to the value when Some; no-op on None.
 let iter (f: 'a -> unit) (opt: 'a option) : unit =
