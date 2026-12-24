@@ -21,6 +21,7 @@
     <Compile Include="Surreal.fs" />
     <Compile Include="Replica.fs" />
     <Compile Include="ReplicaWire.fs" />
+    <Compile Include="ReplicaStore.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />

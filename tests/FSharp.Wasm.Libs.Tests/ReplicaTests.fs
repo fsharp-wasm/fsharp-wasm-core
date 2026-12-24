@@ -26,6 +26,17 @@ let private sync (r: Replica<int, int>) (server: Authority<int> * Entry<int> lis
 
 let private issue (delta: int) (r: Replica<int, int>) = match Replica.issue apply delta r with Ok next -> next | Error e -> failwith e
 
+/// The log as a device keeps it: every entry by its place.
+let private placed (entries: Entry<int> list) : Map<int, Entry<int>> = entries |> List.mapi (fun i e -> i, e) |> Map.ofList
+
+let private loaded (store: Store) : Result<Kept<int> option, string> =
+    let mutable answer = Error "no answer"
+    ReplicaStore.load codec store (fun r -> answer <- r)
+    answer
+
+let private saved (store: Store) (r: Replica<int, int>) (log: Entry<int> list) (written: int) : unit =
+    ReplicaStore.save codec store r (placed log) written (fun x -> Expect.isTrue (Result.isOk x) "saved")
+
 let suites =
     [ testList "Store: replica" [
         testCase "a command is shown at once and is pending until the log holds it" <| fun () ->
@@ -81,4 +92,22 @@ let suites =
             let pulled = { From = 0; Total = 2; Entries = entries }
             Expect.equal (ReplicaWire.pullOf codec (read (ReplicaWire.pull codec pulled))) (Ok pulled) "pull"
             Expect.isTrue (ReplicaWire.pushOf codec (JObj [ "device", JStr "a" ]) |> Result.isError) "a message with a part missing"
+      ]
+      testList "Store: replica kept" [
+        testCase "what is kept is read back over several pages, and only what grew is written again" <| fun () ->
+            let store = Store.memory ()
+            Expect.equal (loaded store) (Ok None) "nothing yet"
+            let made = [ 1 .. 450 ] |> List.fold (fun r _ -> issue 1 r) (Replica.create "a" 0)
+            let synced, (_, log) = sync made (Authority.create 0, [])
+            let more = synced |> issue -3
+            saved store more log 0
+            match loaded store with
+            | Ok(Some kept) ->
+                let back = Replica.restore apply kept.Device 0 kept.Log kept.Next kept.Pending
+                Expect.equal (back.View, back.Base, back.Revision, back.Next, back.Pending.Length) (447, 450, 450, 452, 1) "as it was"
+            | other -> failwith "not read back"
+            // the first pages are not written again: what stands there stays
+            store.Save "log/0" "[]" ignore
+            saved store more log 450
+            Expect.equal (loaded store |> Result.map (fun _ -> ())) (Error "a page of the log is cut short") "a page that lost entries is told"
       ] ]

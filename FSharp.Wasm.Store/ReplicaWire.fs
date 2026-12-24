@@ -14,17 +14,17 @@ type Pull<'C> = { From: int; Total: int; Entries: Entry<'C> list }
 /// The messages of `Replica` and `Authority` as JSON, for a command codec; how they travel is the application's.
 module ReplicaWire =
 
-    let private int' (n: int) = JNum(float n)
+    let internal int' (n: int) = JNum(float n)
 
-    let private text (name: string) (j: Json) : Result<string, string> =
+    let internal text (name: string) (j: Json) : Result<string, string> =
         Json.field name j |> Json.asString |> Results.ofOption (name + " is not a text")
 
-    let private count (name: string) (j: Json) : Result<int, string> =
+    let internal count (name: string) (j: Json) : Result<int, string> =
         match Json.field name j |> Json.asNumber with
         | Some n when n >= 0.0 && n <= 2147483647.0 && n = floor n -> Ok(int n)
         | _ -> Error(name + " is no count")
 
-    let private list (name: string) (read: Json -> Result<'a, string>) (j: Json) : Result<'a list, string> =
+    let internal list (name: string) (read: Json -> Result<'a, string>) (j: Json) : Result<'a list, string> =
         match Json.field name j with
         | Some(JArr items) -> Results.traverse read items
         | _ -> Error(name + " is not a list")
