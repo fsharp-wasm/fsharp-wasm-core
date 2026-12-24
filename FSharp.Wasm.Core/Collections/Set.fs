@@ -2,7 +2,12 @@
 /// Written in F#, compiled by the fsharp-wasm backend, which instantiates it per element type: `Set<string>` is a `SetHandle<string>`.
 /// A weight-balanced tree, the same as the map's (see Map.fs): `add`, `remove` and `contains` are O(log n) and `count` is O(1).  The comparison is a
 /// function kept in the handle.  The members of the .NET type (`s.Contains x`, `s.Count`) are the `FSharpSet__…` functions at the end.
+// fsz compiles this file into every program, where a top-level name would be taken away from the program's own
+#if FSZ
+module FSharp.Wasm.Core.SetModule
+#else
 module SetModule
+#endif
 
 type SetNode<'T> =
     | Empty
@@ -66,13 +71,13 @@ let rec private nodeMin (node: SetNode<'T>) : 'T =
     match node with
     | Node(x, Empty, _, _) -> x
     | Node(_, l, _, _) -> nodeMin l
-    | Empty -> failwith "The set is empty"
+    | Empty -> invalidArg "set" "The set is empty"
 
 let rec private nodeMax (node: SetNode<'T>) : 'T =
     match node with
     | Node(x, _, Empty, _) -> x
     | Node(_, _, r, _) -> nodeMax r
-    | Empty -> failwith "The set is empty"
+    | Empty -> invalidArg "set" "The set is empty"
 
 let rec private removeMin (node: SetNode<'T>) : SetNode<'T> =
     match node with

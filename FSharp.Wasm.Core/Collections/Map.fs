@@ -4,7 +4,12 @@
 /// (every node knows the size of its subtree), and keys that arrive in order do not make a list of it.  The comparison is a function kept in the handle, so a
 /// map of any key the program can compare is the same code; the members of the .NET type (`m.Count`, `m.[k]`, `m.ContainsKey k`) are the `FSharpMap__…`
 /// functions at the end, which is the name the front end gives a call of them.
+// fsz compiles this file into every program, where a top-level name would be taken away from the program's own
+#if FSZ
+module FSharp.Wasm.Core.MapModule
+#else
 module MapModule
+#endif
 
 type MapNode<'K, 'V> =
     | Empty
@@ -79,25 +84,25 @@ let rec private minKey (node: MapNode<'K, 'V>) : 'K =
     match node with
     | Node(k, _, Empty, _, _) -> k
     | Node(_, _, l, _, _) -> minKey l
-    | Empty -> failwith "The map is empty"
+    | Empty -> raise (System.Collections.Generic.KeyNotFoundException "The map is empty")
 
 let rec private minValue (node: MapNode<'K, 'V>) : 'V =
     match node with
     | Node(_, v, Empty, _, _) -> v
     | Node(_, _, l, _, _) -> minValue l
-    | Empty -> failwith "The map is empty"
+    | Empty -> raise (System.Collections.Generic.KeyNotFoundException "The map is empty")
 
 let rec private maxKey (node: MapNode<'K, 'V>) : 'K =
     match node with
     | Node(k, _, _, Empty, _) -> k
     | Node(_, _, _, r, _) -> maxKey r
-    | Empty -> failwith "The map is empty"
+    | Empty -> raise (System.Collections.Generic.KeyNotFoundException "The map is empty")
 
 let rec private maxValue (node: MapNode<'K, 'V>) : 'V =
     match node with
     | Node(_, v, _, Empty, _) -> v
     | Node(_, _, _, r, _) -> maxValue r
-    | Empty -> failwith "The map is empty"
+    | Empty -> raise (System.Collections.Generic.KeyNotFoundException "The map is empty")
 
 let rec private removeMin (node: MapNode<'K, 'V>) : MapNode<'K, 'V> =
     match node with
@@ -188,7 +193,7 @@ let tryFind (key: 'K) (m: MapHandle<'K, 'V>) : 'V option = nodeTryFind m.Cmp key
 let find (key: 'K) (m: MapHandle<'K, 'V>) : 'V =
     match nodeTryFind m.Cmp key m.Root with
     | Some v -> v
-    | None -> failwith "The given key was not present in the dictionary."
+    | None -> raise (System.Collections.Generic.KeyNotFoundException "The given key was not present in the dictionary.")
 
 let containsKey (key: 'K) (m: MapHandle<'K, 'V>) : bool = nodeContainsKey m.Cmp key m.Root
 
@@ -233,7 +238,7 @@ let tryFindKey (predicate: 'K -> 'V -> bool) (m: MapHandle<'K, 'V>) : 'K option 
 let findKey (predicate: 'K -> 'V -> bool) (m: MapHandle<'K, 'V>) : 'K =
     match tryFindKey predicate m with
     | Some k -> k
-    | None -> failwith "An index satisfying the predicate was not found in the collection."
+    | None -> raise (System.Collections.Generic.KeyNotFoundException "An index satisfying the predicate was not found in the collection.")
 
 /// The first result (in key order) that `chooser` finds.
 let tryPick (chooser: 'K -> 'V -> 'U option) (m: MapHandle<'K, 'V>) : 'U option =
@@ -242,7 +247,7 @@ let tryPick (chooser: 'K -> 'V -> 'U option) (m: MapHandle<'K, 'V>) : 'U option 
 let pick (chooser: 'K -> 'V -> 'U option) (m: MapHandle<'K, 'V>) : 'U =
     match tryPick chooser m with
     | Some x -> x
-    | None -> failwith "An index satisfying the predicate was not found in the collection."
+    | None -> raise (System.Collections.Generic.KeyNotFoundException "An index satisfying the predicate was not found in the collection.")
 
 let minKeyValue (m: MapHandle<'K, 'V>) : 'K * 'V = minKey m.Root, minValue m.Root
 
