@@ -15,6 +15,7 @@
   <Project Path="FSharp.Wasm.Store.Files/FSharp.Wasm.Store.Files.fsproj" />
   <Project Path="FSharp.Wasm.Sim/FSharp.Wasm.Sim.fsproj" />
   <Project Path="FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
+  <Project Path="FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
   <Project Path="tests/FSharp.WasmCore.Tests/FSharp.WasmCore.Tests.fsproj" />
   <Project Path="tests/FSharp.Wasm.Libs.Tests/FSharp.Wasm.Libs.Tests.fsproj" />
   <Project Path="tests/FSharp.Wasm.Libs.WasmTests/FSharp.Wasm.Libs.WasmTests.fsproj" />
