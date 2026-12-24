@@ -122,6 +122,8 @@ repository: the library it adds or moves must show consumers there.
 
 The public view of this table, with the stack map of who builds on what, is the page `/stack` of the site.
 
+Where a document is kept (the browser, a directory of files, SurrealDB) is one seam, `Store`; the way an application keeps its document through it is in [store.md](store.md) (2026-12-24).
+
 ## 5. Not measured
 
 - The cost of a write to `Doc` on `Persist` against today's dictionaries (step 3 measures it).
