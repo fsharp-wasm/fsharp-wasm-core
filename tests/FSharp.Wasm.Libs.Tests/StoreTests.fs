@@ -187,4 +187,34 @@ let surreal =
             Expect.isTrue (headers |> List.contains ("Authorization", "Bearer tok")) "bearer"
     ]
 
-let suites : Test list = [ memory; autosave; envelope; surreal ]
+let projects =
+    testList "Store: projects" [
+        testCase "ids and names are not given twice" <| fun () ->
+            let meta id name : ProjectMeta = { Id = id; Name = name; Info = ""; Size = 0; Created = 0L; Modified = 0L }
+            let items = [ meta "p4" "Plan"; meta "p2" "Plan 2" ]
+            Expect.equal (Projects.nextId items) "p5" "above the largest"
+            Expect.equal (Projects.numbered "Plan" items) "Plan 3" "the next free number"
+            Expect.equal (Projects.numbered "Notes" items) "Notes" "free"
+        testCase "the index is kept in a store, searched and ordered" <| fun () ->
+            let meta id name at : ProjectMeta = { Id = id; Name = name; Info = "docs/" + name + ".md"; Size = 3; Created = 1L; Modified = at }
+            let library =
+                { Projects.empty with Current = "p1" }
+                |> Projects.upsert (meta "p1" "Roadmap" 10L)
+                |> Projects.upsert (meta "p2" "Notes" 30L)
+                |> Projects.upsert (meta "p1" "Roadmap" 20L)
+            let store = Store.memory ()
+            let mutable loaded = None
+            Projects.load store (fun r -> Expect.equal r (Ok Projects.empty) "nothing yet")
+            Projects.save store library (fun _ -> ())
+            Projects.load store (fun r -> loaded <- Some r)
+            Expect.equal loaded (Some(Ok library)) "read back"
+            Expect.equal (Projects.visible "" library |> List.map (fun m -> m.Id)) [ "p2"; "p1" ] "newest first"
+            Expect.equal (Projects.visible "DOCS/road" library |> List.map (fun m -> m.Id)) [ "p1" ] "by info, any case"
+            Expect.equal (Projects.remove "p1" library).Current "" "the open one went"
+        testCase "a time has its calendar form" <| fun () ->
+            Expect.equal (Dates.stamp 1798156800000L) "2026-12-25 00:00" "midnight"
+            Expect.equal (Dates.stamp 951827340000L) "2000-02-29 12:29" "leap day"
+            Expect.equal (Dates.stamp 0L) "" "not known"
+    ]
+
+let suites : Test list = [ memory; autosave; envelope; surreal; projects ]
