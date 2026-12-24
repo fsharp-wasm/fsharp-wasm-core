@@ -18,5 +18,8 @@
     <Compile Include="Money.fs" />
     <Compile Include="Json.fs" />
     <Compile Include="Csv.fs" />
+    <Compile Include="Inflate.fs" />
+    <Compile Include="Zip.fs" />
+    <Compile Include="Xml.fs" />
   </ItemGroup>
 </Project>
