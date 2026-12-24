@@ -187,4 +187,109 @@ let surreal =
             Expect.isTrue (headers |> List.contains ("Authorization", "Bearer tok")) "bearer"
     ]
 
-let suites : Test list = [ memory; autosave; envelope; surreal ]
+/// A store that answers when the test says so, as IndexedDB and a server do: every answer waits in a queue until `release` is called.
+let private later (inner: Store) : Store * (unit -> unit) =
+    let queue : (unit -> unit) list ref = ref []
+    let delayed (k: 'a -> unit) : 'a -> unit = fun r -> queue.Value <- queue.Value @ [ (fun () -> k r) ]
+    let release () =
+        let waiting = queue.Value
+        queue.Value <- []
+        for answer in waiting do answer ()
+    { inner with
+        Load = fun key k -> inner.Load key (delayed k)
+        Save = fun key text k -> inner.Save key text (delayed k)
+        Remove = fun key k -> inner.Remove key (delayed k)
+        Keys = fun prefix k -> inner.Keys prefix (delayed k) }, release
+
+let document =
+    testList "Store: document" [
+        testCase "a document that was never saved is opened as it is, and saved after a quiet moment, once" <| fun () ->
+            let s = Store.memory ()
+            let version = ref 0
+            let told = ref []
+            let d = Document(s, "plan", "plan", 400.0, 4000.0, (fun () -> version.Value), (fun () -> "v" + string version.Value), (fun _ -> Error "not here"), (fun t -> told.Value <- t :: told.Value))
+            d.Open()
+            Expect.isTrue d.Ready "nothing saved: ready"
+            d.Frame 100.0
+            Expect.equal d.Writes 0 "no change, no write"
+            version.Value <- 1
+            d.Frame 200.0; d.Frame 500.0
+            Expect.equal d.Writes 0 "not quiet yet"
+            d.Frame 700.0
+            Expect.equal (d.Writes, load s "plan") (1, Ok(Some "v1")) "written once"
+            Expect.equal told.Value [] "and nothing to tell"
+        testCase "what was saved goes to restore, which makes it the document's clean state: opening is no change" <| fun () ->
+            let s = Store.memory ()
+            save s "plan" "saved text" |> ignore
+            let restored = ref ""
+            let version = ref 0
+            let d = Document(s, "plan", "plan", 400.0, 4000.0, (fun () -> version.Value), (fun () -> "new"), (fun t -> restored.Value <- t; version.Value <- 7; Ok()), ignore)
+            d.Open()
+            Expect.equal restored.Value "saved text" "handed over"
+            d.Frame 1000.0; d.Frame 5000.0
+            Expect.equal (d.Writes, load s "plan") (0, Ok(Some "saved text")) "the stamp that restore made is the clean one: nothing is written"
+        testCase "a text that cannot be opened is kept as <key>.refused, told once with the reason, and the next change saves over the key and not over the copy" <| fun () ->
+            let s = Store.memory ()
+            save s "plan" "from the future" |> ignore
+            let told = ref []
+            let version = ref 0
+            let d = Document(s, "plan", "plan", 400.0, 4000.0, (fun () -> version.Value), (fun () -> "mine"), (fun _ -> Error "A newer version wrote it."), (fun t -> told.Value <- t :: told.Value))
+            d.Open()
+            Expect.equal (load s "plan.refused") (Ok(Some "from the future")) "kept"
+            Expect.equal told.Value [ "A newer version wrote it. The saved text is kept as plan.refused." ] "told, with where it is"
+            version.Value <- 1
+            d.Frame 0.0; d.Frame 1000.0
+            Expect.equal (load s "plan", load s "plan.refused") (Ok(Some "mine"), Ok(Some "from the future")) "the key has the new document, the copy is untouched"
+        testCase "nothing is saved before the load has answered: what a store that answers later holds is not written over" <| fun () ->
+            let inner = Store.memory ()
+            save inner "plan" "the saved one" |> ignore
+            let s, release = later inner
+            let version = ref 0
+            let restored = ref []
+            let d = Document(s, "plan", "plan", 400.0, 4000.0, (fun () -> version.Value), (fun () -> "started anew"), (fun t -> restored.Value <- t :: restored.Value; Error "Steps had been taken already."), ignore)
+            d.Open()
+            version.Value <- 1                                       // the person did something while the store was answering
+            d.Frame 0.0; d.Frame 2000.0
+            Expect.isFalse d.Ready "not ready"
+            Expect.equal (d.Writes, load inner "plan") (0, Ok(Some "the saved one")) "nothing was written"
+            release ()
+            Expect.isTrue d.Ready "the answer came"
+            Expect.equal (load inner "plan.refused") (Ok(Some "the saved one")) "it was refused (steps had been taken) and so it is kept"
+            d.Frame 3000.0; d.Frame 4000.0
+            release ()
+            Expect.equal (load inner "plan") (Ok(Some "started anew")) "and now the new document is saved"
+        testCase "a load that fails blocks the document: it says so, and it never saves over what it could not read" <| fun () ->
+            let broken = { Store.memory () with Load = fun _ k -> k (Error "the disk is gone") }
+            let told = ref []
+            let version = ref 0
+            let d = Document(broken, "plan", "plan", 400.0, 4000.0, (fun () -> version.Value), (fun () -> "x"), (fun _ -> Ok()), (fun t -> told.Value <- t :: told.Value))
+            d.Open()
+            version.Value <- 1
+            d.Frame 0.0; d.Frame 5000.0; d.Leave()
+            Expect.isTrue d.Blocked "blocked"
+            Expect.equal d.Writes 0 "not a write"
+            Expect.equal told.Value [ "The saved plan could not be read: the disk is gone. It is not saved over." ] "told once"
+        testCase "a save that fails is told once, and taken back when a save has gone through; Leave writes what waits" <| fun () ->
+            let inner = Store.memory ()
+            let failing = ref true
+            let s = { inner with Save = fun key text k -> if failing.Value then k (Error "the quota is spent") else inner.Save key text k }
+            let version = ref 0
+            let told = ref []
+            let d = Document(s, "plan", "plan", 400.0, 4000.0, (fun () -> version.Value), (fun () -> "v" + string version.Value), (fun _ -> Ok()), (fun t -> told.Value <- t :: told.Value))
+            d.Open()
+            version.Value <- 1
+            d.Frame 0.0; d.Frame 500.0; d.Frame 600.0; d.Frame 700.0
+            Expect.equal told.Value [ "The plan could not be saved: the quota is spent." ] "told once, not on every frame"
+            failing.Value <- false
+            version.Value <- 2
+            d.Frame 1000.0; d.Frame 1500.0
+            Expect.equal (load inner "plan") (Ok(Some "v2")) "the next change is written"
+            d.Frame 1600.0
+            Expect.equal told.Value [ ""; "The plan could not be saved: the quota is spent." ] "and the notice is taken back"
+            version.Value <- 3
+            d.Frame 2000.0
+            d.Leave()
+            Expect.equal (load inner "plan") (Ok(Some "v3")) "Leave wrote what was waiting"
+    ]
+
+let suites : Test list = [ memory; autosave; document; envelope; surreal ]
