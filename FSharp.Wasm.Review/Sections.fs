@@ -10,8 +10,8 @@ module Sections =
 
     let headings (lines: string[]) : Outline.Heading list = Outline.headings (Parser.parseLines lines)
 
-    let tree (s: Snapshot) : Section =
-        let all = headings s.Lines
+    /// The tree under `all`, the headings of the snapshot's text: who already has the text parsed does not parse it again.
+    let tree (all: Outline.Heading list) (s: Snapshot) : Section =
         let home (c: Comment) =
             match c.Passage with
             | Some r -> all |> List.fold (fun at h -> if h.Line <= r.From.Line then h.Line else at) -1

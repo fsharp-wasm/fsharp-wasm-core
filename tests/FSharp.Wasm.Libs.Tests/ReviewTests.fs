@@ -123,7 +123,7 @@ let comments =
             let r = fresh ()
             r.Add(Some(range 6 2 6 6), Kind.Change, "a", You, 1L) |> ignore
             r.Add(None, Kind.Change, "b", You, 1L) |> ignore
-            let t = Sections.tree r.Snapshot
+            let t = Sections.tree (Sections.headings r.Snapshot.Lines) r.Snapshot
             Expect.equal t.Comments.Length 1 "whole"
             Expect.equal (t.Sections |> List.map (fun s -> s.Title, s.Comments.Length)) [ "Plan", 0 ] "outer"
             Expect.equal (t.Sections.Head.Sections |> List.map (fun s -> s.Title, s.Comments.Length)) [ "Goals", 1 ] "inner"
