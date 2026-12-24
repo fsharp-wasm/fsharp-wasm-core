@@ -248,12 +248,13 @@ type Review(actor: int, start: Snapshot) =
     member _.Splice(label: string, splices: Splice list) : unit =
         step label (fun tx -> for s in splices do splice tx s)
 
-    /// A change from outside (a model of language, a file): the splices, and what it says to the comments, one step to undo.
-    member _.Revise(splices: Splice list, replies: (int * string) list, author: Author, now: int64) : unit =
+    /// A change from outside (a model of language, a file): the splices, what it says to the comments and which of them it has done, one step to undo.
+    member _.Revise(splices: Splice list, replies: (int * string) list, resolved: int list, author: Author, now: int64) : unit =
         step "revision" (fun tx ->
             for s in splices do splice tx s
             relocate tx
-            for id, body in replies do newReply tx id author body now)
+            for id, body in replies do newReply tx id author body now
+            for id in resolved do tx.Set(id, "status", Text(Status.name Done)))
 
     member _.Rename(name: string) : unit = step "rename" (fun tx -> tx.Set(root, "name", Text name))
 

@@ -60,7 +60,7 @@ let anchors =
             Expect.equal (Anchor.state r.Lines (r.TryComment id).Value) Lost "gone"
             r.Undo() |> ignore
             Expect.equal (passage r id) "fast" "back"
-            r.Revise([ splice 7 7 7 7 "\n- fast"; splice 6 0 7 0 "" ], [], Ai, 2L)
+            r.Revise([ splice 7 7 7 7 "\n- fast"; splice 6 0 7 0 "" ], [], [], Ai, 2L)
             Expect.equal (passage r id) "fast" "found where it went"
         testCase "random splices keep the lines of the document and the splice of strings the same, and undo returns to the start" <| fun () ->
             let r = fresh ()
@@ -155,13 +155,15 @@ let exchange =
             | Ok x ->
                 Expect.equal (x.Verdicts |> List.map (fun v -> v.Number, v.Outcome)) [ 3, Answered; 1, Applied; 2, Violated ] "verdicts"
                 Expect.equal x.Unrequested.Length 1 "the change of the kept line was not asked for"
-                r.Revise(x.Splices, x.Answers, Ai, 9L)
+                r.Revise(x.Splices, x.Answers, [ change ], Ai, 9L)
+                Expect.equal (r.TryComment change).Value.Status Done "what was done is marked"
                 Expect.equal (text r) "# Plan\n\nBuild the kernel first.\n\n## Goals\n\n- quick\n- small\n" "applied"
                 Expect.equal ((r.TryComment ask).Value.Replies |> List.map (fun p -> p.Body)) [ "this one,\nreally" ] "answered"
                 Expect.equal (passage r change) "the kernel" "the mark follows"
                 r.Undo() |> ignore
                 Expect.equal (text r) plan "one step"
                 Expect.equal ((r.TryComment ask).Value.Replies, passage r keep) ([], "fast") "replies and marks too"
+                Expect.equal (r.TryComment change).Value.Status Open "and the status"
         testCase "an answer without a document is refused" <| fun () ->
             Expect.isTrue (match Response.read (fresh ()).Snapshot "sorry" with Error _ -> true | Ok _ -> false) "refused"
     ]
