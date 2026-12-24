@@ -35,8 +35,12 @@ namespace and the database (`Surreal-NS`, `Surreal-DB`, `NS`, `DB`) and basic or
 SurrealDB 2 is `type::record` in 3, the literal is the same in both. A prefix is filtered by the client after `SELECT key FROM doc`. A response is an array with one `{ status, result | detail }` for each
 statement, and a request that the server refuses before it runs is an object with `description`; both come back as an `Error` with the server's words.
 
+Every request is `DEFINE TABLE IF NOT EXISTS <table>;` and then the statement: SurrealDB 3 answers a `SELECT` from a table that was never written to with an error ("The table 'doc' does not exist") and not with no
+rows, so the first load of an application in a new database would have failed and, with `Document`, blocked the document from being saved. The real engine found it; the fake of the tests could not. It needs the right to
+define a table: a token that may only read and write records of an existing table is for a database that has been prepared.
+
 Checked 2026-12-24 with `bash tools/surreal/check.sh`: the embedded engine of the Node package (`@surrealdb/node` 3.2.0, which is SurrealDB 3) behind a shim that answers in the shape of `/sql`, 12 texts
-(300 000 characters, control characters, a NUL, emoji, an injection attempt) and 9 keys round-trip, `Keys`, `Remove` and a replacing save behave. **Not checked**: a server over the network (the
+(300 000 characters, control characters, a NUL, emoji, an injection attempt) and 9 keys round-trip, `Keys`, `Remove` and a replacing save behave, a bearer token is wanted and a wrong one refused, and another database of the same namespace has none of the documents. The shim answers the preflight of a browser (CORS), so that `tests/e2e/persist-surreal.mjs` of fsharp-wasm-accounting runs a compiled page against it. **Not checked**: a server over the network (the
 headers, a refusal, CORS from a browser), authentication, and SurrealDB 2. What comes next, when an application moves its data there: a schema (`DEFINE TABLE doc SCHEMAFULL`) instead of the schemaless
 table the first write makes, a token for a signed-in person instead of a database user, and live queries, which would let two clients see each other's changes (the autosave and the record repository
 write whole documents; a merge belongs to the document, as `FSharp.Wasm.Graph.Doc` does it).

@@ -3,7 +3,9 @@ open FSharp.Wasm.Store
 open FSharp.Wasm.Store.Files
 
 let url = match Environment.GetEnvironmentVariable "SURREAL_URL" with null | "" -> "http://127.0.0.1:8123" | u -> u
-let store = Surreal.store { Url = url; Namespace = "app"; Database = "check"; Table = "doc"; Auth = Surreal.NoAuth } Http.callBlocking
+let token = match Environment.GetEnvironmentVariable "SURREAL_TOKEN" with null | "" -> "check-token" | t -> t
+let config : Surreal.Config = { Url = url; Namespace = "app"; Database = "check"; Table = "doc"; Auth = Surreal.Bearer token }
+let store = Surreal.store config Http.callBlocking
 
 let answer (run: (Result<'a, string> -> unit) -> unit) : Result<'a, string> =
     let box : Result<'a, string> option ref = ref None
@@ -46,7 +48,12 @@ check "Keys lists what was saved" (match listed with Ok ks -> keys |> List.foral
 check "Keys with a prefix" (answer (store.Keys "accounting/") = Ok [ "accounting/plan-1" ]) (sprintf "%A" (answer (store.Keys "accounting/")))
 check "Remove" (answer (store.Remove "replace") = Ok() && answer (store.Load "replace") = Ok None) ""
 check "a key that is no record id is refused before any request" (match answer (store.Save "a⟩b" "x") with Error e -> e.Contains "cannot hold" | Ok _ -> false) ""
-let wrongTable = Surreal.store { Url = url; Namespace = "app"; Database = "check"; Table = "doc"; Auth = Surreal.NoAuth } (fun _ _ _ _ k -> k (Error "connection refused"))
+let wrongTable = Surreal.store config (fun _ _ _ _ k -> k (Error "connection refused"))
+let refused (auth: Surreal.Auth) = answer ((Surreal.store { config with Auth = auth } Http.callBlocking).Load "plain")
+check "a request without the token is refused by the server, and the answer says so" (match refused Surreal.NoAuth with Error e -> e.Contains "authentication" | Ok _ -> false) (sprintf "%A" (refused Surreal.NoAuth))
+check "so is a wrong token" (match refused (Surreal.Bearer "wrong") with Error e -> e.Contains "authentication" | Ok _ -> false) (sprintf "%A" (refused (Surreal.Bearer "wrong")))
+let elsewhere = answer ((Surreal.store { config with Database = "other" } Http.callBlocking).Load "plain")
+check "another database of the same namespace does not have the documents" (elsewhere = Ok None) (sprintf "%A" elsewhere)
 check "a server that cannot be reached is an Error" (match answer (wrongTable.Load "k") with Error e -> e.Contains "cannot be reached" | Ok _ -> false) ""
 printfn "== %s" (if failures = 0 then "all passed" else sprintf "%d FAILED" failures)
 exit (if failures = 0 then 0 else 1)

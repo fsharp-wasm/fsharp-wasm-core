@@ -122,7 +122,8 @@ let private fake (responses: Result<int * string, string> list) : Surreal.Http *
 let private config : Surreal.Config =
     { Url = "http://db.example:8000/"; Namespace = "app"; Database = "accounting"; Table = "doc"; Auth = Surreal.Basic("root", "secret") }
 
-let private ok (rows: string) = Ok(200, "[{\"time\":\"120µs\",\"status\":\"OK\",\"result\":" + rows + "}]")
+/// The answer of the server to a request: the definition of the table first (the store sends it with every request), then the rows of the statement.
+let private ok (rows: string) = Ok(200, "[{\"time\":\"20µs\",\"status\":\"OK\",\"result\":null},{\"time\":\"120µs\",\"status\":\"OK\",\"result\":" + rows + "}]")
 
 let surreal =
     testList "Store: SurrealDB" [
@@ -144,7 +145,7 @@ let surreal =
             Expect.equal (save s "k" "say \"hi\"\n") (Ok()) "saved"
             let m, url, headers, body = seen.[0]
             Expect.equal (m, url) ("POST", "http://db.example:8000/sql") "the endpoint (a slash at the end of the address is not doubled)"
-            Expect.equal body "UPSERT doc:⟨k⟩ CONTENT { key: \"k\", text: \"say \\\"hi\\\"\\n\" };" "the statement, to the letter"
+            Expect.equal body "DEFINE TABLE IF NOT EXISTS doc; UPSERT doc:⟨k⟩ CONTENT { key: \"k\", text: \"say \\\"hi\\\"\\n\" };" "the table is defined first, then the statement, to the letter"
             Expect.isTrue (headers |> List.contains ("Surreal-NS", "app") && headers |> List.contains ("Surreal-DB", "accounting")) "namespace and database"
             Expect.isTrue (headers |> List.contains ("NS", "app") && headers |> List.contains ("DB", "accounting")) "and for the servers of version 1"
             Expect.isTrue (headers |> List.contains ("Authorization", "Basic cm9vdDpzZWNyZXQ=")) "basic authentication"
@@ -155,21 +156,21 @@ let surreal =
             Expect.equal (load s "k") (Ok(Some "hello")) "found"
             Expect.equal (load s "k") (Ok None) "not found"
             let _, _, _, body = seen.[0]
-            Expect.equal body "SELECT text FROM doc:⟨k⟩;" "the statement"
+            Expect.equal body "DEFINE TABLE IF NOT EXISTS doc; SELECT text FROM doc:⟨k⟩;" "the statement"
         testCase "Remove deletes the record; Keys lists the keys of the table with a prefix, in order" <| fun () ->
             let http, seen = fake [ ok "[]"; ok "[{\"key\":\"plan/b\"},{\"key\":\"notes\"},{\"key\":\"plan/a\"}]" ]
             let s = Surreal.store config http
             Expect.equal (answer (s.Remove "k")) (Ok()) "removed"
             Expect.equal (keys s "plan/") (Ok [ "plan/a"; "plan/b" ]) "the plans"
             let bodies = seen |> Seq.map (fun (_, _, _, b) -> b) |> List.ofSeq
-            Expect.equal bodies [ "DELETE doc:⟨k⟩;"; "SELECT key FROM doc;" ] "the statements"
+            Expect.equal bodies [ "DEFINE TABLE IF NOT EXISTS doc; DELETE doc:⟨k⟩;"; "DEFINE TABLE IF NOT EXISTS doc; SELECT key FROM doc;" ] "the statements"
         testCase "what goes wrong is said: a statement that failed, a request that the server refused, a server that cannot be reached, an answer that is no JSON, a key that is no record id" <| fun () ->
             let why r = (match r with Error e -> e | Ok _ -> "")
-            let failed = Ok(200, "[{\"time\":\"1ms\",\"status\":\"ERR\",\"detail\":\"The table 'doc' does not exist\"}]")
+            let failed = Ok(200, "[{\"time\":\"1ms\",\"status\":\"OK\",\"result\":null},{\"time\":\"1ms\",\"status\":\"ERR\",\"detail\":\"The record 'doc:k' is malformed\"}]")
             let refused = Ok(401, "{\"code\":401,\"details\":\"Authentication failed\",\"description\":\"Your authentication details are invalid. Reauthenticate with valid authentication details and try again.\",\"information\":\"There was a problem with authentication\"}")
             let http, seen = fake [ failed; refused; Error "connection refused"; Ok(502, "<html>bad gateway</html>") ]
             let s = Surreal.store config http
-            Expect.stringContains (why (load s "k")) "does not exist" "a statement that failed"
+            Expect.stringContains (why (load s "k")) "is malformed" "a statement that failed"
             Expect.stringContains (why (load s "k")) "authentication details are invalid" "a request that was refused"
             Expect.stringContains (why (load s "k")) "cannot be reached: connection refused" "no server"
             Expect.stringContains (why (load s "k")) "502" "not JSON"
