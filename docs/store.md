@@ -17,10 +17,20 @@ the store of a host that has none (a private window, a refused permission): ever
 Every operation answers by a callback, once, with a `Result`: a failure is text a person can read, never an exception (a module cannot catch an exception of the host). A store that answers at once (memory,
 files, `localStorage`) and one that answers later (IndexedDB, a server) are used the same way.
 
+## Which store: the address, and where a store is made
+
+A browser page asks `Browser.Stores.ofLocation "<prefix>"` (fsharp-wasm-runtime): `?store=local` (the default), `?store=indexeddb`, or `?store=surreal&surreal=http://host:8000&ns=…&db=…` with a bearer token in `token`
+(an address with a token is in the history and in the logs of every server it passes: it is for a development server, and a product asks the person for it). The two applications that use the store do not know which they
+got: fsharp-wasm-accounting (the single page, and the workbench with the plan of every book) and fsharp-wasm-saas (the settings and the customers). Their hosts' part is in their libraries (`Accounting.Keep`, `Saas.Persist`
+and a `Document`), so a program under .NET makes a `FileStore` and calls the same `Open`, `Frame` and `Leave`: the tests run the workbench round trip over memory and over a directory.
+
 ## What an application writes
 
 - **One document, versioned**: `Envelope.wrap kind version body` / `Envelope.unwrap kind newest text`. A text of another kind, or of a newer version than the program knows, is refused with a reason and not
   guessed at. An application that cannot open a saved text keeps it under another key (`plan.refused`, `settings.refused`) before the next change writes over it.
+- **One document, from the load to the last write**: `Document` is what every application had to write for itself: nothing is saved before the load has answered (a store that answers later is not written over by the document
+  the application started with), a load that fails blocks the document and says so, a text that `restore` refuses is kept as `<key>.refused` and the changes made meanwhile are not taken for clean, what goes wrong is told once and
+  taken back when a save has gone through.
 - **Saved by itself**: `Autosaver(store, key, quietMs, maxWaitMs, start)`: the host tells it a stamp of the document (a number that changes when the document does: the length of a log, a version) and the time on
   every frame; it waits for a quiet moment, never longer than the longest wait (a person who types for a minute is saved too), and asks for the text (`encode`) only then. Loading a document is no change
   (`Reset`). A canvas module that exports `onLeave` (`runtime/gfx.js`) is told when the page is hidden or closed and `Flush`es.
