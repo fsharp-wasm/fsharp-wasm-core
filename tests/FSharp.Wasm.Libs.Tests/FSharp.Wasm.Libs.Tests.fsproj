@@ -26,6 +26,7 @@
     <Compile Include="FileStoreTests.fs" />
     <Compile Include="MarkdownTests.fs" />
     <Compile Include="LinesTests.fs" />
+    <Compile Include="ReviewTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>
@@ -44,6 +45,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Sim/FSharp.Wasm.Sim.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
     <ProjectReference Include="../../lib/wasmecto/src/Wasmecto.fsproj" />
   </ItemGroup>
 </Project>
