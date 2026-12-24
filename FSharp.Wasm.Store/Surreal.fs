@@ -27,24 +27,10 @@ module Surreal =
     /// One request: the method, the URL, the headers, the body, and the answer (the status and the body of the response) or why there was none.
     type Http = string -> string -> (string * string) list -> string -> (Result<int * string, string> -> unit) -> unit
 
-    let private base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
     /// Base64 of ASCII text (the credentials of a basic authentication); `None` when there is a character that is not ASCII.
     let base64 (text: string) : string option =
         if text |> Seq.exists (fun c -> int c > 127) then None
-        else
-            let bytes = text |> Seq.map int |> Array.ofSeq
-            let sb = System.Text.StringBuilder()
-            let mutable i = 0
-            while i < bytes.Length do
-                let b0 = bytes.[i]
-                let b1 = if i + 1 < bytes.Length then bytes.[i + 1] else 0
-                let b2 = if i + 2 < bytes.Length then bytes.[i + 2] else 0
-                sb.Append(base64Chars.[b0 >>> 2]).Append(base64Chars.[((b0 &&& 3) <<< 4) ||| (b1 >>> 4)]) |> ignore
-                sb.Append(if i + 1 < bytes.Length then string base64Chars.[((b1 &&& 15) <<< 2) ||| (b2 >>> 6)] else "=") |> ignore
-                sb.Append(if i + 2 < bytes.Length then string base64Chars.[b2 &&& 63] else "=") |> ignore
-                i <- i + 3
-            Some(sb.ToString())
+        else Some(Base64.encode (text |> Seq.map byte |> Array.ofSeq))
 
     let private validTable (t: string) : bool =
         t <> "" && not (System.Char.IsDigit t.[0]) && t |> Seq.forall (fun c -> System.Char.IsLetterOrDigit c || c = '_')

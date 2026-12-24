@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="DataTests.fs" />
+    <Compile Include="SheetTests.fs" />
     <Compile Include="UiTests.fs" />
     <Compile Include="EditTests.fs" />
     <Compile Include="IconsTests.fs" />

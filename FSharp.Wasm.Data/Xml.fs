@@ -63,6 +63,17 @@ module Xml =
                     i <- i + 1
             out.ToString()
 
+    /// Text as XML takes it, for content and quoted attributes: the markup characters escaped, the control characters XML forbids left out.
+    let escape (text: string) : string =
+        let sb = StringBuilder()
+        for c in text do
+            if c = '&' then sb.Append("&amp;") |> ignore
+            elif c = '<' then sb.Append("&lt;") |> ignore
+            elif c = '>' then sb.Append("&gt;") |> ignore
+            elif c = '"' then sb.Append("&quot;") |> ignore
+            elif int c >= 32 || c = '\n' || c = '\t' || c = '\r' then sb.Append(c) |> ignore
+        sb.ToString()
+
     let private isSpace (c: char) = c = ' ' || c = '\n' || c = '\t' || c = '\r'
 
     type private Open = { Name: string; Attributes: (string * string) list; Children: ResizeArray<XmlNode> }
