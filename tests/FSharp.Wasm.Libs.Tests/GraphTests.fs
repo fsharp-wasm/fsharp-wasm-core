@@ -358,6 +358,27 @@ let timeline =
             t.Undo() |> ignore
             Expect.equal (d.Exists id) false "the first step took the node away"
             Expect.isFalse t.CanUndo "nothing more"
+        testCase "what is typed in one go is one step to undo, until it is sealed or another step comes" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Text "")) |> ignore
+            let typed (s: string) = t.Extend("typing", fun tx -> tx.Set(id, "x", Text(Atom.toText (d.Get(id, "x")) + s))) |> ignore
+            typed "a"
+            typed "b"
+            t.Seal()
+            typed "c"
+            typed "d"
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "ab") "the second word"
+            t.Redo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "abcd") "again"
+            typed "e"
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "abcd") "typing after a redo is a step of its own"
+            t.Undo() |> ignore
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "") "the first word"
         testCase "the tape names an undo and a redo by the step they take back or do again" <| fun () ->
             let d = Doc(1)
             let t = Timeline(d)

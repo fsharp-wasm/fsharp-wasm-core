@@ -125,7 +125,7 @@ type internal Entries = { Registers: Dictionary<string, Register>; Keys: Source<
 type internal Item = { Stamp: int64; mutable Atom: Atom; mutable Dead: bool }
 
 /// A list in the order of the sequence CRDT, with the items that were taken out kept (marked), and a count that changes with every edit of the list.
-type internal Items = { Items: ResizeArray<Item>; Version: Source<int> }
+type internal Items = { Items: ResizeArray<Item>; Version: Source<int>; mutable Newest: int64 }
 
 /// A column of numbers: `Count` of them in `Data` (which may be longer).  `Epoch` changes when something that was there changed or went (an append does not change it).
 type internal Col = { mutable Data: float[]; mutable Count: int; mutable Epoch: int; Version: Source<int> }
@@ -202,7 +202,7 @@ type Doc(actor: int) =
         match n.Fields.TryGetValue field with
         | true, List l -> l
         | _ ->
-            let l = { Items = ResizeArray<Item>(); Version = counts () }
+            let l = { Items = ResizeArray<Item>(); Version = counts (); Newest = Stamp.none }
             n.Fields.[field] <- List l
             l
 
@@ -229,10 +229,10 @@ type Doc(actor: int) =
 
     let bump (s: Source<int>) = s.Set(s.Peek + 1) |> ignore
 
+    // from the end, and not at all for a stamp newer than every item: a list grows at its end mostly, and a text of many lines is loaded by appending them
     let indexOfItem (l: Items) (stamp: int64) : int =
-        let mutable at = -1
-        for i in 0 .. l.Items.Count - 1 do
-            if at < 0 && l.Items.[i].Stamp = stamp then at <- i
+        let mutable at = if stamp > l.Newest then -1 else l.Items.Count - 1
+        while at >= 0 && l.Items.[at].Stamp <> stamp do at <- at - 1
         at
 
     // The persistent world that `Snapshot` hands out.  It is not kept in step with every edit: it is built from the live state when it is first asked for, and from then on an edit only notes
@@ -297,6 +297,7 @@ type Doc(actor: int) =
                 // an item that was put after the same one later goes first, with whatever hangs on it (those have later stamps still)
                 while at < l.Items.Count && l.Items.[at].Stamp > item do at <- at + 1
                 l.Items.Insert(at, { Stamp = item; Atom = value; Dead = false })
+                if item > l.Newest then l.Newest <- item
                 bump l.Version
                 if isRef value then bump refs
                 (Insert (id, field, after, item, value), [ Drop (id, field, item) ])
