@@ -164,6 +164,15 @@ let exchange =
                 Expect.equal (text r) plan "one step"
                 Expect.equal ((r.TryComment ask).Value.Replies, passage r keep) ([], "fast") "replies and marks too"
                 Expect.equal (r.TryComment change).Value.Status Open "and the status"
+        testCase "work on a passage may take its neighbouring words along, and no more" <| fun () ->
+            let r = Review(1, "x", "Ship the compiler in March.")
+            let id = r.Add(Some { From = pos 0 21; To = pos 0 26 }, Kind.Change, "give a date", You, 1L)
+            let read (line: string) =
+                match Response.read r.Snapshot ("<document>\n" + line + "\n</document>") with
+                | Error e -> failwith e
+                | Ok x -> (x.Verdicts |> List.map (fun v -> v.Id, v.Outcome)), x.Unrequested.Length
+            Expect.equal (read "Ship the compiler on 3 March.") ([ id, Applied ], 0) "the preposition goes with the date"
+            Expect.equal (read "Ship the library in March.") ([ id, Untouched ], 1) "a word further off does not"
         testCase "an answer without a document is refused" <| fun () ->
             Expect.isTrue (match Response.read (fresh ()).Snapshot "sorry" with Error _ -> true | Ok _ -> false) "refused"
     ]

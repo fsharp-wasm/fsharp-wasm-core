@@ -162,12 +162,25 @@ module Response =
         comments
         |> List.fold (fun (t: string) c -> t.Replace("⟦" + Export.label c + "⟧", "").Replace("⟦/" + Export.label c + "⟧", "")) text
 
+    /// The passage with the word before it and the word after it, in their lines: a new date takes a new preposition with it, a removed sentence its space.
+    let private around (lines: string[]) (r: Passage) : Passage =
+        let a, z = Lines.clamp lines r.From, Lines.clamp lines r.To
+        let first, last = lines.[a.Line], lines.[z.Line]
+        let mutable i = a.Col
+        while i > 0 && Char.IsWhiteSpace first.[i - 1] do i <- i - 1
+        while i > 0 && not (Char.IsWhiteSpace first.[i - 1]) do i <- i - 1
+        let mutable j = z.Col
+        while j < last.Length && Char.IsWhiteSpace last.[j] do j <- j + 1
+        while j < last.Length && not (Char.IsWhiteSpace last.[j]) do j <- j + 1
+        { From = { a with Col = i }; To = { z with Col = j } }
+
     /// Whether a splice (in the coordinates of the text before) is work on the passage of a comment.
-    let private serves (c: Comment) (s: Splice) : bool =
+    let private serves (lines: string[]) (c: Comment) (s: Splice) : bool =
         match c.Passage with
         | None -> true
         | Some r when c.Kind = Kind.Add -> s.From.Line <= r.To.Line + 1 && s.To.Line >= r.From.Line
         | Some r ->
+            let r = around lines r
             if s.From = s.To || r.From = r.To then not (Pos.before s.To r.From) && not (Pos.before r.To s.From)
             else Pos.before s.From r.To && Pos.before r.From s.To
 
@@ -204,10 +217,10 @@ module Response =
                         let kept = if c.Passage.IsNone then splices.IsEmpty else passage = "" || not (Lines.find passage revised).IsEmpty
                         if kept then Untouched else Violated
                     | Kind.Question -> replied
-                    | _ -> if splices |> List.exists (serves c) then Applied else replied
+                    | _ -> if splices |> List.exists (serves s.Lines c) then Applied else replied
                 { Id = c.Id; Number = c.Number; Outcome = outcome }
             Ok
                 { Splices = splices
                   Answers = answers
                   Verdicts = List.map verdict pending
-                  Unrequested = splices |> List.filter (fun sp -> not (editing |> List.exists (fun c -> serves c sp))) }
+                  Unrequested = splices |> List.filter (fun sp -> not (editing |> List.exists (fun c -> serves s.Lines c sp))) }
