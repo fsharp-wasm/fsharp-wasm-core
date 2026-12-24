@@ -37,6 +37,16 @@ module Authority =
                 | Error e -> a.State, Some e
             Some({ State = state; Revision = a.Revision + 1; Seen = Map.add device seq a.Seen }, { Device = device; Seq = seq; Command = command; Refused = refused })
 
+    /// The commands a device delivered, in order: the authority after them and the entries to write (those that were answered before give none).
+    let take (apply: 'S -> 'C -> Result<'S, string>) (device: string) (commands: (int * 'C) list) (a: Authority<'S>) : Authority<'S> * Entry<'C> list =
+        let a, entries =
+            commands
+            |> List.fold (fun (a, entries) (seq, command) ->
+                match offer apply device seq command a with
+                | Some(next, entry) -> next, entry :: entries
+                | None -> a, entries) (a, [])
+        a, List.rev entries
+
 type Replica<'S, 'C> =
     { Device: string
       Base: 'S

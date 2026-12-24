@@ -4,9 +4,14 @@ module FSharp.Wasm.Libs.ReplicaTests
 
 open Wasmecto
 open FSharp.Wasm.Store
+open FSharp.Wasm.Data
 
 let private apply (stock: int) (delta: int) : Result<int, string> =
     if stock + delta < 0 then Error("only " + string stock + " left") else Ok(stock + delta)
+
+let private codec : CommandCodec<int> =
+    { Write = fun n -> JNum(float n)
+      Read = fun j -> match j with JNum n -> Ok(int n) | _ -> Error "not a number" }
 
 /// The authority with its log: what a server keeps.
 let private deliver (entries: Entry<int> list) (a: Authority<int>, log: Entry<int> list) : Authority<int> * Entry<int> list =
@@ -61,4 +66,19 @@ let suites =
         testCase "an accepted entry that does not apply here is noticed" <| fun () ->
             let r = Replica.receive apply 0 [ { Device = "x"; Seq = 1; Command = -1; Refused = None } ] (Replica.create "a" 0)
             Expect.isTrue r.Diverged "the programs differ"
-    ] ]
+        testCase "take answers the commands of a device once" <| fun () ->
+            let a, entries = Authority.take apply "a" [ 1, 5; 2, -9; 3, 1 ] (Authority.create 0)
+            Expect.equal (a.State, entries |> List.map (fun e -> e.Seq, e.Refused)) (6, [ 1, None; 2, Some "only 5 left"; 3, None ]) "in order"
+            let again, none = Authority.take apply "a" [ 1, 5; 3, 1 ] a
+            Expect.equal (again.State, none.Length) (6, 0) "a second delivery changes nothing"
+        testCase "the messages go to text and back" <| fun () ->
+            let r = Replica.create "a" 0 |> issue 5 |> issue -2
+            let sent = ReplicaWire.outgoing 1 r
+            Expect.equal sent.Commands [ 1, 5 ] "cut to the limit"
+            let read (j: Json) = match Json.parse (Json.stringify j) with Ok v -> v | Error e -> failwith e
+            Expect.equal (ReplicaWire.pushOf codec (read (ReplicaWire.push codec sent))) (Ok sent) "push"
+            let _, entries = Authority.take apply "a" [ 1, 5; 2, -9 ] (Authority.create 0)
+            let pulled = { From = 0; Total = 2; Entries = entries }
+            Expect.equal (ReplicaWire.pullOf codec (read (ReplicaWire.pull codec pulled))) (Ok pulled) "pull"
+            Expect.isTrue (ReplicaWire.pushOf codec (JObj [ "device", JStr "a" ]) |> Result.isError) "a message with a part missing"
+      ] ]
