@@ -1,8 +1,10 @@
 /// The inside of a paragraph, as a flat list of what stands in it, and that written as Markdown: formats opened and closed around the runs that share them, what Markdown would read as markup escaped,
 /// and the places of the comments found again in what was written.
-namespace FSharp.Wasm.Docx
+namespace FSharp.Wasm.Documents
 
+open System.Collections.Generic
 open System.Text
+open FSharp.Wasm.Edit
 
 type internal Format =
     { Bold: bool
@@ -32,22 +34,6 @@ module internal Inline =
         (if f.Strike then "~~" else "") + (if f.Bold then "**" else "") + (if f.Italic then "*" else "") + (if f.Code then "`" else "")
     let private closing (f: Format) =
         (if f.Code then "`" else "") + (if f.Italic then "*" else "") + (if f.Bold then "**" else "") + (if f.Strike then "~~" else "")
-
-    let private alphanumeric (text: string) (at: int) = at >= 0 && at < text.Length && System.Char.IsLetterOrDigit text.[at]
-
-    let private escape (inTable: bool) (text: string) =
-        let out = StringBuilder()
-        for i in 0 .. text.Length - 1 do
-            let c = text.[i]
-            let needs =
-                c = '\\' || c = '`' || c = '*' || c = '[' || c = ']' || c = '<'
-                // an underscore inside a word (snake_case) is no emphasis
-                || (c = '_' && not (alphanumeric text (i - 1) && alphanumeric text (i + 1)))
-                || (c = '~' && i + 1 < text.Length && text.[i + 1] = '~')
-                || (c = '|' && inTable)
-            if needs then out.Append('\\') |> ignore
-            out.Append(c) |> ignore
-        out.ToString()
 
     /// The pieces as lines of Markdown.
     let write (inTable: bool) (pieces: Piece list) : string list * Spot list =
@@ -91,7 +77,7 @@ module internal Inline =
                     spaces <- spaces + before
                     change wanted
                     place ()
-                    line.Append(if wanted.Code then inner else escape inTable inner) |> ignore
+                    line.Append(if wanted.Code then inner else Markdown.escape inTable inner) |> ignore
                     spaces <- after
             | Piece.Raw raw ->
                 change plain
@@ -117,14 +103,43 @@ module internal Inline =
         newLine ()
         List.ofSeq lines, List.ofSeq spots
 
-    /// Is a line of text read as the start of a block of its own?  Then the column of the character that has to be escaped.
-    let blockStart (text: string) : int voption =
-        let followed (at: int) = at >= text.Length || text.[at] = ' '
-        if text.Length = 0 then ValueNone
-        elif text.[0] = '#' || text.[0] = '>' then ValueSome 0
-        elif (text.[0] = '-' || text.[0] = '+') && (followed 1 || text.StartsWith "---") then ValueSome 0
-        else
-            let mutable digits = 0
-            while digits < text.Length && text.[digits] >= '0' && text.[digits] <= '9' do digits <- digits + 1
-            if digits > 0 && digits < text.Length && (text.[digits] = '.' || text.[digits] = ')') && followed (digits + 1) then ValueSome digits
-            else ValueNone
+    /// A paragraph that Markdown would read as a block of its own gets its escape, and the marks behind it move along.
+    let protect (written: string list, spots: Spot list) : string list * Spot list =
+        match written with
+        | head :: rest ->
+            match Markdown.blockStart head with
+            | ValueSome at ->
+                (head.Substring(0, at) + "\\" + head.Substring at) :: rest,
+                spots |> List.map (fun s -> if s.Line = 0 && s.Col > at then { s with Col = s.Col + 1 } else s)
+            | ValueNone -> written, spots
+        | [] -> written, spots
+
+/// The Markdown being put together, and where the places of the comments came to stand in it.
+type internal Sheet() =
+    let lines = ResizeArray<string>()
+    let starts = Dictionary<string, Pos>()
+    let ends = Dictionary<string, Pos>()
+
+    member _.Count = lines.Count
+    member _.Add(line: string) = lines.Add line
+
+    /// The lines of a block, `prefix` before the first and `indent` before the others, with its marks.
+    member _.Put(prefix: string, indent: string, text: string list, spots: Spot list) =
+        let first = lines.Count
+        for s in spots do
+            let at = { Line = first + s.Line; Col = s.Col + (if s.Line = 0 then prefix.Length else indent.Length) }
+            if s.Start then
+                if not (starts.ContainsKey s.Id) then starts.[s.Id] <- at
+            else ends.[s.Id] <- at
+        text |> List.iteri (fun i t -> lines.Add((if i = 0 then prefix else indent) + t))
+
+    /// The passage between the two marks of a comment, or its place when only one was found.
+    member _.Place(id: string) : (Pos * Pos) option =
+        match (if starts.ContainsKey id then Some starts.[id] else None), (if ends.ContainsKey id then Some ends.[id] else None) with
+        | Some a, Some b -> Some(Pos.lower a b, Pos.higher a b)
+        | Some a, None
+        | None, Some a -> Some(a, a)
+        | None, None -> None
+
+    member _.Lines : string[] =
+        if lines.Count = 0 then [| "" |] else lines.ToArray()

@@ -1,11 +1,11 @@
-/// The tests of DEFLATE, ZIP and XML of FSharp.Wasm.Data and of the Word reader of FSharp.Wasm.Docx.  The bytes were written by zlib and Python's zipfile.
-module FSharp.Wasm.Libs.DocxTests
+/// The tests of DEFLATE, ZIP and XML of FSharp.Wasm.Data and of the Word and PDF readers of FSharp.Wasm.Documents.  The bytes were written by zlib and Python's zipfile.
+module FSharp.Wasm.Libs.DocumentsTests
 
 open System.Text
 open Wasmecto
 open FSharp.Wasm.Data
 open FSharp.Wasm.Edit
-open FSharp.Wasm.Docx
+open FSharp.Wasm.Documents
 
 let private bytes (hex: string) : byte[] =
     let digit (c: char) = if c <= '9' then int c - int '0' else int c - int 'a' + 10
@@ -73,6 +73,82 @@ let private xml (source: string) =
     match Xml.parse source with
     | Ok root -> Xml.name root + ":" + Xml.text root
     | Error e -> "ERROR " + e
+
+/// A PDF whose catalogue, page tree, page and font stand in an object stream, everything deflated.
+let private packedPdf =
+    "255044462d312e370a342030206f626a0a3c3c20202f46696c746572202f466c6174654465636f6465202f4c656e677468203439203e3e0a73747265\
+     616d0a78da730a51d0773354303450084953303752303700b2521434021293b353531412cb132bf5341542b2145c4300e1ab0b200a656e6473747265\
+     616d0a656e646f626a0a352030206f626a0a3c3c202f54797065202f4f626a53746d202f4e2034202f4669727374203230202f46696c746572202f46\
+     6c6174654465636f6465202f4c656e67746820313533203e3e0a73747265616d0a78da658ec10ac23010447f65fe601b53e2a5f4a0208217a9dec443\
+     ac4b2994469a54f0efdd74050521849dbc99d9181458c196b0583b3818675155a0f3ebc1a0ad4f7e081de8e83b8e622cd0a0ae7f1c0ae8d0df232e36\
+     f3abc4c23c26987f67be2716a64d621c93c8885275c331cc532b8d39b713aa83919f7d56ebf9d62e263acdb7b4c8fc68401b1f59c99e8727a7bef539\
+     f60663e741f50a656e6473747265616d0a656e646f626a0a372030206f626a0a3c3c202f54797065202f58526566202f53697a652038202f526f6f74\
+     203120302052202f57205b31203220315d202f46696c746572202f466c6174654465636f6465202f4c656e677468203131203e3e0a73747265616d0a\
+     78da6360800000000800010a656e6473747265616d0a656e646f626a0a2525454f460a"
+
+// PDFs written by hand: the reader goes by the objects, not by a cross-reference table.  Without widths a character is half the size wide.
+
+/// Text of one byte per character, as the file holds it.
+let private latin (text: string) : byte[] = Array.init text.Length (fun i -> byte text.[i])
+
+let private stream (entries: string) (data: string) =
+    "<< " + entries + " /Length " + string data.Length + " >>\nstream\n" + data + "\nendstream"
+
+/// The objects, numbered from 1 in this order.
+let private file (trailer: string) (objects: string list) : byte[] =
+    let body = objects |> List.mapi (fun i o -> string (i + 1) + " 0 obj\n" + o + "\nendobj\n") |> String.concat ""
+    latin ("%PDF-1.7\n" + body + "trailer\n<< /Root 1 0 R " + trailer + ">>\n%%EOF\n")
+
+/// One page with its content; the fonts /F1 (plain), /F2 (bold), /F3 (Courier); further objects start at number 8.
+let private onePage (content: string) (pageEntries: string) (more: string list) : byte[] =
+    let font (name: string) = "<< /Type /Font /Subtype /Type1 /BaseFont /" + name + " >>"
+    file
+        ""
+        ([ "<< /Type /Catalog /Pages 2 0 R >>"
+           "<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>"
+           "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >> " + pageEntries + " >>"
+           stream "" content
+           font "Helvetica"
+           font "Helvetica-Bold"
+           font "Courier" ]
+         @ more)
+
+/// A line of text in a font and size at a place.
+let private at (font: string) (size: int) (x: int) (y: int) (text: string) =
+    "BT /" + font + " " + string size + " Tf 1 0 0 1 " + string x + " " + string y + " Tm (" + text + ") Tj ET\n"
+
+let private report =
+    at "F1" 20 72 760 "Release plan"
+    + at "F1" 10 72 730 "Ship the compiler to every one who asked for it, in the month of"
+    + at "F1" 10 72 718 "March, and tell them what changed and what did not in an inter-"
+    + at "F1" 10 72 706 "view."
+    // a word spaced by the positions of its pieces, and bold words in a line
+    + "BT /F1 10 Tf 72 682 Td [ (Measure ) -10 (first) ] TJ -800 0 Td ET\n"
+    + "BT /F1 10 Tf 72 658 Td (Then ) Tj /F2 10 Tf (claim) Tj /F1 10 Tf ( it.) Tj ET\n"
+    // a list with a mark written, and one with its mark drawn
+    + at "F1" 10 72 634 "1. first"
+    + at "F1" 10 72 622 "2. second"
+    + "72 601 3 3 re f\n"
+    + at "F1" 10 82 600 "drawn"
+    + at "F3" 10 72 576 "let x ="
+    + at "F3" 10 82 564 "1"
+
+let private annotated =
+    let mark (kind: string) (rect: string) (entries: string) = "<< /Type /Annot /Subtype /" + kind + " /Rect [ " + rect + " ] " + entries + " >>"
+    onePage
+        (at "F1" 10 72 700 "Ship it in March to all." + at "F1" 10 72 670 "A sentence too many.")
+        "/Annots [ 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R ]"
+        [ // "in March": 8 characters from x = 112
+          mark "Highlight" "112 698 152 710" "/QuadPoints [ 112 710 152 710 112 698 152 698 ] /T (Ann) /Contents (Name the day.) /CreationDate (D:20260301113000+01'00')"
+          mark "Text" "112 698 122 708" "/IRT 8 0 R /T (Bob) /Contents (3 March?)"
+          mark "Text" "112 698 122 708" "/IRT 8 0 R /T (Ann) /State (Completed) /StateModel (Review) /Contents (Completed set by Ann)"
+          mark "StrikeOut" "72 668 172 680" "/T <FEFF004A00FC0072>"
+          mark "Highlight" "72 698 92 710" "/T (Ann)" ]
+
+let private readPdf (data: byte[]) =
+    match Pdf.read data with
+    | Ok d -> d
+    | Error e -> failwith e
 
 let suites : Test list =
     [ testList "Data.Inflate" [
@@ -156,4 +232,77 @@ let suites : Test list =
                   | Ok _
                   | Error _ -> answered <- answered + 1
               Expect.equal answered tried "every damaged file"
-      ] ]
+      ]
+      testList "Pdf" [
+          testCase "lines into paragraphs, the size into headings, lists written and drawn, code, a divided word" <| fun () ->
+              let d = readPdf (onePage report "" [])
+              Expect.equal
+                  (List.ofArray d.Lines)
+                  [ "# Release plan"
+                    ""
+                    "Ship the compiler to every one who asked for it, in the month of March, and tell them what changed and what did not in an interview."
+                    ""
+                    "Measure first"
+                    ""
+                    "Then **claim** it."
+                    ""
+                    "1. first"
+                    "2. second"
+                    "   - drawn"
+                    ""
+                    "```"
+                    "let x ="
+                    "  1"
+                    "```" ]
+                  "Markdown"
+          testCase "annotations as comments on the words under them, with replies and what is done" <| fun () ->
+              let d = readPdf annotated
+              let seen =
+                  d.Remarks |> List.map (fun r -> r.Wish, r.Note.Author, r.Note.Body, Lines.between d.Lines r.From r.To, r.Replies.Length, r.Done)
+              Expect.equal
+                  seen
+                  [ Wish.Change, "Ann", "Name the day.", "in March", 1, true
+                    Wish.Remove, "J\u00FCr", "Remove this.", "A sentence too many.", 0, false ]
+                  "a highlight without a word says nothing"
+              Expect.equal (Dates.stamp d.Remarks.Head.Note.Created) "2026-03-01 10:30" "its time"
+          testCase "object streams, deflated" <| fun () ->
+              Expect.equal (List.ofArray (readPdf (bytes packedPdf)).Lines) [ "Packed away." ] "text"
+          testCase "codes through an encoding with differences, and through a map to Unicode" <| fun () ->
+              let cmap =
+                  "1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0001> <0048> <0002> <D83DDE00> endbfchar 1 beginbfrange <0003> <0004> <0069> endbfrange"
+              let data =
+                  file
+                      ""
+                      [ "<< /Type /Catalog /Pages 2 0 R >>"
+                        "<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>"
+                        "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /A 5 0 R /B 6 0 R >> >> >>"
+                        stream "" "BT /A 10 Tf 72 700 Td (\\200 \\223q\\224 x) Tj ET BT /B 10 Tf 72 680 Td <0001000300040002> Tj ET"
+                        "<< /Type /Font /Subtype /Type1 /BaseFont /Times /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [ 120 /adieresis ] >> >>"
+                        "<< /Type /Font /Subtype /Type0 /BaseFont /Any /Encoding /Identity-H /DescendantFonts [ << /DW 500 >> ] /ToUnicode 7 0 R >>"
+                        stream "" cmap ]
+              Expect.equal (List.ofArray (readPdf data).Lines) [ "\u20AC \u201Cq\u201D \u00E4"; ""; "Hij\U0001F600" ] "text"
+          testCase "what cannot be read is said, and a damaged file never throws" <| fun () ->
+              let why (data: byte[]) =
+                  match Pdf.read data with
+                  | Ok _ -> "read"
+                  | Error e -> e
+              Expect.equal (why (latin "PK no pdf at all")) "not a PDF file" "another file"
+              Expect.equal (why (file "/Encrypt 2 0 R " [ "<< /Type /Catalog >>" ])) "the PDF is encrypted, which is not read" "encrypted"
+              Expect.isTrue ((why (onePage "0 0 10 10 re f" "" [])).Contains "no text") "a picture"
+              let data = bytes packedPdf
+              let mutable tried = 0
+              let mutable answered = 0
+              for i in 0 .. 3 .. data.Length - 1 do
+                  let damaged = Array.init data.Length (fun k -> if k = i then data.[k] ^^^ 0xFFuy else data.[k])
+                  tried <- tried + 1
+                  match Pdf.read damaged with
+                  | Ok _
+                  | Error _ -> answered <- answered + 1
+              for length in 0 .. 11 .. annotated.Length do
+                  tried <- tried + 1
+                  match Pdf.read (Array.sub annotated 0 length) with
+                  | Ok _
+                  | Error _ -> answered <- answered + 1
+              Expect.equal answered tried "every damaged file"
+      ]
+    ]

@@ -1,22 +1,9 @@
 /// A Word document read as Markdown: headings, paragraphs with their emphasis and links, lists, tables, code and quotes, footnotes, and the comments with the passages they stand on.  What Markdown
 /// cannot say (colours, fonts, page layout, the pictures themselves) is left out; deleted text of tracked changes is left out, inserted text is kept.
-namespace FSharp.Wasm.Docx
+namespace FSharp.Wasm.Documents
 
 open FSharp.Wasm.Data
 open FSharp.Wasm.Edit
-
-/// What a person or a program wrote beside the text.
-type Note = { Author: string; Body: string; Created: int64 }
-
-/// A comment of the document: the passage it stands on (`From` before or at `To`), the replies to it, and whether it was marked as done.
-type Remark =
-    { Note: Note
-      Replies: Note list
-      Done: bool
-      From: Pos
-      To: Pos }
-
-type Document = { Lines: string[]; Remarks: Remark list }
 
 [<RequireQualifiedAccess>]
 type private Block =
@@ -224,16 +211,7 @@ type private Reading(styles: Map<string, Style>, numbering: Map<string, Level>, 
                 | None, None ->
                     let quoted = styleName.Contains "quote" || styleName = "block text"
                     let prefix = if quoted then "> " else ""
-                    // what Markdown would read as a block of its own is escaped
-                    let written, spots =
-                        match written with
-                        | head :: rest ->
-                            match Inline.blockStart head with
-                            | ValueSome at ->
-                                (head.Substring(0, at) + "\\" + head.Substring at) :: rest,
-                                spots |> List.map (fun s -> if s.Line = 0 && s.Col > at then { s with Col = s.Col + 1 } else s)
-                            | ValueNone -> written, spots
-                        | [] -> written, spots
+                    let written, spots = Inline.protect (written, spots)
                     blocks.Add(Block.Paragraph(prefix, prefix, written, spots))
                     widths <- []
         for box in boxes do this.Body box
@@ -296,20 +274,12 @@ module Docx =
         |> String.concat "\n"
         |> fun t -> t.Trim()
 
-    /// The lines of the blocks, and where every mark came to stand.
-    let private assemble (blocks: ResizeArray<Block>) =
-        let lines = ResizeArray<string>()
-        let starts = System.Collections.Generic.Dictionary<string, Pos>()
-        let ends = System.Collections.Generic.Dictionary<string, Pos>()
-        let mark (line: int) (shift: int) (s: Spot) =
-            let at = { Line = line + s.Line; Col = shift + s.Col }
-            if s.Start then
-                if not (starts.ContainsKey s.Id) then starts.[s.Id] <- at
-            else ends.[s.Id] <- at
-        let prefixed (prefix: string) (indent: string) (text: string list) (spots: Spot list) =
-            let first = lines.Count
-            for s in spots do mark first (if s.Line = 0 then prefix.Length else indent.Length) s
-            text |> List.iteri (fun i t -> lines.Add((if i = 0 then prefix else indent) + t))
+    let private assemble (blocks: ResizeArray<Block>) : Sheet =
+        let sheet = Sheet()
+        let code (b: Block option) =
+            match b with
+            | Some(Block.Code _) -> true
+            | _ -> false
         for i in 0 .. blocks.Count - 1 do
             let previous = if i > 0 then Some blocks.[i - 1] else None
             let joins =
@@ -317,25 +287,18 @@ module Docx =
                 | Some(Block.Item _), Block.Item _
                 | Some(Block.Code _), Block.Code _ -> true
                 | _ -> false
-            let code (b: Block option) =
-                match b with
-                | Some(Block.Code _) -> true
-                | _ -> false
-            if code previous && not (code (Some blocks.[i])) then lines.Add "```"
-            if i > 0 && not joins then lines.Add ""
+            if code previous && not (code (Some blocks.[i])) then sheet.Add "```"
+            if i > 0 && not joins then sheet.Add ""
             match blocks.[i] with
             | Block.Paragraph(prefix, indent, text, spots)
-            | Block.Item(prefix, indent, text, spots) -> prefixed prefix indent text spots
+            | Block.Item(prefix, indent, text, spots) -> sheet.Put(prefix, indent, text, spots)
             | Block.Code(line, spots) ->
-                if not (code previous) then lines.Add "```"
-                prefixed "" "" [ line ] spots
+                if not (code previous) then sheet.Add "```"
+                sheet.Put("", "", [ line ], spots)
             | Block.Table rows ->
-                for row, spots in rows do prefixed "" "" [ row ] spots
-        if blocks.Count > 0 then
-            match blocks.[blocks.Count - 1] with
-            | Block.Code _ -> lines.Add "```"
-            | _ -> ()
-        lines, starts, ends
+                for row, spots in rows do sheet.Put("", "", [ row ], spots)
+        if blocks.Count > 0 && code (Some blocks.[blocks.Count - 1]) then sheet.Add "```"
+        sheet
 
     let private note (comment: XmlNode) =
         { Author = Xml.attribute "w:author" comment |> Option.defaultValue ""
@@ -376,7 +339,8 @@ module Docx =
                     match place id with
                     | Some found -> found
                     | None -> { Line = 0; Col = 0 }, { Line = 0; Col = 0 }
-                { Note = head
+                { Wish = Wish.Change
+                  Note = head
                   Replies = [ for _, p, reply in all do if parent p <> "" && top 0 p = paragraph then yield reply ]
                   Done = Map.tryFind paragraph facts |> Option.map snd |> Option.defaultValue false
                   From = from
@@ -422,7 +386,7 @@ module Docx =
                     | Some content ->
                         let reading = Reading(Word.styles styles, Word.numbering numbering, links)
                         reading.Body content
-                        let lines, starts, ends = assemble reading.Blocks
+                        let sheet = assemble reading.Blocks
                         let definitions =
                             match footnotes with
                             | Some root -> Xml.elements "w:footnote" root
@@ -431,20 +395,12 @@ module Docx =
                         |> List.iteri (fun i id ->
                             match definitions |> List.tryFind (fun f -> Xml.attribute "w:id" f = Some id) with
                             | Some f ->
-                                lines.Add ""
-                                lines.Add("[^" + string (i + 1) + "]: " + (body f).Replace("\n", " "))
+                                sheet.Add ""
+                                sheet.Add("[^" + string (i + 1) + "]: " + (body f).Replace("\n", " "))
                             | None -> ())
-                        if lines.Count = 0 then lines.Add ""
-                        let place (id: string) =
-                            let found (d: System.Collections.Generic.Dictionary<string, Pos>) (key: string) =
-                                if d.ContainsKey key then Some d.[key] else None
-                            match found starts id, found ends id with
-                            | Some a, Some b -> Some(Pos.lower a b, Pos.higher a b)
-                            | Some a, None
-                            | None, Some a -> Some(a, a)
-                            // only a reference: the comment stands on the place of it
-                            | None, None -> found starts ("@" + id) |> Option.map (fun a -> a, a)
-                        Ok { Lines = lines.ToArray(); Remarks = remarks comments extended place }
+                        // a comment with only a reference stands on the place of it
+                        let place (id: string) = sheet.Place id |> Option.orElseWith (fun () -> sheet.Place("@" + id))
+                        Ok { Lines = sheet.Lines; Remarks = remarks comments extended place }
                 | Error e, _, _, _, _
                 | _, Error e, _, _, _
                 | _, _, Error e, _, _

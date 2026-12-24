@@ -1,5 +1,5 @@
 /// The parts of a Word document: what its ZIP holds, read as XML, and what the styles and the numbering say a paragraph is.
-namespace FSharp.Wasm.Docx
+namespace FSharp.Wasm.Documents
 
 open System.Text
 open FSharp.Wasm.Data
