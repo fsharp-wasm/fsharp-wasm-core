@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Store.Files: the stores of a .NET host (a desktop application, a server, a tool): a directory of files and an HttpClient for the SurrealDB store.  .NET only; the same Store record that
+       memory, the browser and SurrealDB are, so an application that is written against it saves to a file on a desktop and to IndexedDB in a browser without a line that knows which. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>The stores of a .NET host: a directory of files (atomic writes) and an HttpClient for the SurrealDB store.</Description>
+    <PackageTags>storage;files;surrealdb</PackageTags>
+    <RootNamespace>FSharp.Wasm.Store.Files</RootNamespace>
+    <PackageId>FSharp.Wasm.Store.Files</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FileStore.fs" />
+    <Compile Include="Http.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Store/FSharp.Wasm.Store.fsproj" />
+  </ItemGroup>
+</Project>

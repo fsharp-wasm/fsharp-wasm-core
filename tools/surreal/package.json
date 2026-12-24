@@ -1,0 +1,7 @@
+{
+  "name": "surreal-check",
+  "private": true,
+  "type": "module",
+  "description": "Runs the statements of FSharp.Wasm.Store's SurrealDB store in a real SurrealDB engine (the embedded engine of the Node package), behind the HTTP shape of /sql",
+  "dependencies": { "surrealdb": "2.2.2", "@surrealdb/node": "3.2.0" }
+}

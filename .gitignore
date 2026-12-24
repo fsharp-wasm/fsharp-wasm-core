@@ -55,3 +55,5 @@ nunit-*.xml
 
 # the output of build/test.sh
 dist/
+tools/surreal/node_modules/
+tools/surreal/shim.log
