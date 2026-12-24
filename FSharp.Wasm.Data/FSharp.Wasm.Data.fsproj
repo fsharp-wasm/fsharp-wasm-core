@@ -22,6 +22,7 @@
     <Compile Include="Zip.fs" />
     <Compile Include="Xml.fs" />
     <Compile Include="Base64.fs" />
+    <Compile Include="Sha256.fs" />
     <Compile Include="Xlsx.fs" />
   </ItemGroup>
 </Project>

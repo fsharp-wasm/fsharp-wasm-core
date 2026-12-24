@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- FSharp.Wasm.Documents: documents of others (Word, PDF) read as Markdown, their comments and annotations with the passages they stand on.  Written out over the inflate, ZIP and XML of
-       FSharp.Wasm.Data; runs under .NET and as WasmGC, tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <!-- FSharp.Wasm.Documents: documents of others (Word, PDF) read as Markdown, their comments and annotations with the passages they stand on.  Plain PDFs are written too
+       (PdfWrite).  Written out over the inflate, ZIP and XML of FSharp.Wasm.Data; runs under .NET and as WasmGC, tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>preview</LangVersion>
@@ -21,6 +21,7 @@
     <Compile Include="PdfObjects.fs" />
     <Compile Include="PdfFonts.fs" />
     <Compile Include="Pdf.fs" />
+    <Compile Include="PdfWrite.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />

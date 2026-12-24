@@ -150,8 +150,29 @@ let private readPdf (data: byte[]) =
     | Ok d -> d
     | Error e -> failwith e
 
+let private written =
+    testList "PdfWrite" [
+        testCase "what is written is read again, on as many pages as it needs" <| fun () ->
+            let rows = [ for i in 1 .. 90 -> [ "Learner " + string i; "K" + string (i * 100) ] ]
+            let bytes =
+                PdfWrite.write "Statement"
+                    [ [ PdfItem.Heading "Fee statement (Term 1)"; PdfItem.Fields [ "Name", "Chipo Banda"; "Note", "Grüße – 100 €" ]; PdfItem.Table([ "Learner", 3.0, false; "Amount", 1.0, true ], rows) ]
+                      [ PdfItem.Paragraph(String.replicate 60 "words that wrap ") ] ]
+            match Pdf.read bytes with
+            | Ok document ->
+                let text = String.concat "\n" document.Lines
+                for expected in [ "Fee statement (Term 1)"; "Chipo Banda"; "Grüße – 100 €"; "Learner 1"; "Learner 90"; "K9000"; "words that wrap" ] do
+                    Expect.stringContains text expected expected
+            | Error why -> Expect.isTrue false why
+        testCase "nothing to say is still a document" <| fun () ->
+            match Pdf.read (PdfWrite.write "Empty" []) with
+            | Ok _ -> Expect.isTrue false "there is nothing to read"
+            | Error why -> Expect.stringContains why "no text" "a page without text, not a broken file"
+    ]
+
 let suites : Test list =
-    [ testList "Data.Inflate" [
+    [ written
+      testList "Data.Inflate" [
           testCase "stored, fixed and dynamic blocks" <| fun () ->
               Expect.equal (unpack stored) "stored, as it is" "stored"
               Expect.equal (unpack fixedCodes) "abcabcabcabc and abc again" "fixed codes"
