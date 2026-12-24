@@ -24,6 +24,7 @@
     <Compile Include="ParseTests.fs" />
     <Compile Include="StoreTests.fs" />
     <Compile Include="FileStoreTests.fs" />
+    <Compile Include="ReplicaTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

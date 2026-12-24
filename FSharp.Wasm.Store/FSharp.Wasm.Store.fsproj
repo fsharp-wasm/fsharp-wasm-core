@@ -19,6 +19,7 @@
     <Compile Include="Document.fs" />
     <Compile Include="Envelope.fs" />
     <Compile Include="Surreal.fs" />
+    <Compile Include="Replica.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
