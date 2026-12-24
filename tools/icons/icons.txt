@@ -136,3 +136,16 @@ message-square
 school
 refresh-cw
 wifi-off
+calendar-days
+calendar-clock
+book-marked
+list-checks
+door-open
+clock
+notebook-pen
+plane
+repeat
+award
+file-signature
+user-cog
+history

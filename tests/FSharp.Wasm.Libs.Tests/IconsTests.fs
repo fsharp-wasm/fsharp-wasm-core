@@ -30,7 +30,7 @@ let suites : Test list = [
     testList "Icons" [
         testCase "the set: named as Lucide names them, each once, each with something to draw" <| fun () ->
             let all = Lucide.all
-            Expect.equal all.Length 126 "the icons of tools/icons/icons.txt"
+            Expect.equal all.Length 139 "the icons of tools/icons/icons.txt"
             Expect.isTrue (all |> List.forall (fun i -> isKebab i.Name)) "kebab-case names"
             Expect.equal (all |> List.map (fun i -> i.Name) |> List.distinct |> List.length) all.Length "each name once"
             Expect.isTrue (all |> List.forall (fun i -> not i.Shapes.IsEmpty)) "every icon has shapes"
