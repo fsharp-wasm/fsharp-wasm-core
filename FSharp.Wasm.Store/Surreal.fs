@@ -77,11 +77,17 @@ module Surreal =
             let why = [ "description"; "information"; "details"; "message" ] |> List.tryPick (fun f -> Json.field f other |> Json.asString)
             Error("the server answered " + string status + (match why with Some w -> ": " + w | None -> ""))
 
+    /// One request: the table is defined first (`IF NOT EXISTS`), because SurrealDB 3 answers a `SELECT` from a table that has never been written to with an error and not with no rows, and a
+    /// database that is new is where every application starts.  The answer of the definition is not the caller's: the results are those of `sql`.
     let private run (c: Config) (http: Http) (sql: string) (k: Result<Json list list, string> -> unit) : unit =
-        http "POST" (c.Url.TrimEnd('/') + "/sql") (headers c) sql (fun r ->
+        http "POST" (c.Url.TrimEnd('/') + "/sql") (headers c) ("DEFINE TABLE IF NOT EXISTS " + c.Table + "; " + sql) (fun r ->
             match r with
             | Error e -> k (Error("the server cannot be reached: " + e))
-            | Ok(status, body) -> k (results status body))
+            | Ok(status, body) ->
+                match results status body with
+                | Ok(_ :: rest) -> k (Ok rest)
+                | Ok [] -> k (Error "the server answered with no results")
+                | Error e -> k (Error e))
 
     /// The store of the documents of one table of one database of one server.
     let store (config: Config) (http: Http) : Store =
