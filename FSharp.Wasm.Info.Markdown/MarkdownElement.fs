@@ -1,5 +1,8 @@
 /// Markdown as elements of the information graph, and elements written as Markdown: whatever can be read into elements can be written as Markdown.
-module FSharp.Wasm.Documents.MarkdownElement
+///
+/// All text is in `text` leaves (of a paragraph, a cell, a code block, the front matter), so that one walk finds it and a place in it is a leaf and an offset.  A line end inside a block is a
+/// `break`, which has the marks around it like any run.
+module FSharp.Wasm.Info.MarkdownElement
 
 open System
 open System.Text
@@ -12,18 +15,26 @@ let private word (name: string) (s: string) = name, (if s = "" then Nil else Tex
 
 // ---- reading ----
 
-let private run (r: Run) : Element =
-    Element.leaf Kind.Text
-        [ "text", Text r.Text; flag "bold" r.Style.Bold; flag "italic" r.Style.Italic; flag "code" r.Style.Code; flag "strike" r.Style.Strike; word "link" r.Style.Link ]
+let private run (r: Run) (isBreak: bool) : Element =
+    let marks =
+        [ flag "bold" r.Style.Bold; flag "italic" r.Style.Italic; flag "code" r.Style.Code; flag "strike" r.Style.Strike; word "link" r.Style.Link ]
+    (if isBreak then Element.leaf Kind.Break (flag "hard" (r.Text = "\n") :: marks) else Element.leaf Kind.Text (("text", Text r.Text) :: marks))
     |> Element.at r.Line r.Col
 
 /// The reader of Markdown gives a line end as a run of its own: a hard one is "\n", a soft one is a space whose next run stands on a later line.
 let rec private inlines (runs: Run list) : Element list =
     match runs with
     | [] -> []
-    | r :: rest when r.Text = "\n" -> (Element.leaf Kind.Break [ flag "hard" true ] |> Element.at r.Line r.Col) :: inlines rest
-    | r :: ((next :: _) as rest) when r.Text = " " && next.Line > r.Line -> (Element.leaf Kind.Break [] |> Element.at r.Line r.Col) :: inlines rest
-    | r :: rest -> run r :: inlines rest
+    | r :: rest ->
+        let isBreak =
+            r.Text = "\n"
+            || (r.Text = " " && (match rest with next :: _ -> next.Line > r.Line | [] -> false))
+        run r isBreak :: inlines rest
+
+/// The lines of a code block or of the front matter, from the source line of the first; no leaf when there are no lines.
+let private verbatim (lines: string list) (firstLine: int) : Element list =
+    if lines.IsEmpty then []
+    else [ Element.text (String.concat "\n" lines) |> Element.at firstLine 0 ]
 
 let private alignment (a: Align) =
     match a with
@@ -36,7 +47,7 @@ let rec private block (n: Node) : Element =
         match n.Block with
         | Heading(level, text) -> Element.node Kind.Heading [ "level", Num(float level) ] (inlines text)
         | Paragraph text -> Element.node Kind.Paragraph [] (inlines text)
-        | Code(language, lines, _) -> Element.leaf Kind.Code [ word "language" language; "text", Text(String.concat "\n" lines) ]
+        | Code(language, lines, firstLine) -> Element.node Kind.Code [ word "language" language ] (verbatim lines firstLine)
         | Quote nodes -> Element.node Kind.Quote [] (List.map block nodes)
         | List(start, items) ->
             let item (i: Item) =
@@ -50,11 +61,14 @@ let rec private block (n: Node) : Element =
                         Element.node Kind.Cell [ "align", a ] (inlines c)))
             Element.node Kind.Table [] (List.map row (header :: rows))
         | Rule -> Element.leaf Kind.Rule []
-        | FrontMatter lines -> Element.leaf Kind.FrontMatter [ "text", Text(String.concat "\n" lines) ]
-    Element.at n.First 0 element
+        | FrontMatter lines -> Element.node Kind.FrontMatter [] (verbatim lines (n.First + 1))
+    Element.over n.First n.Last element
+
+/// The elements of a parsed document.
+let ofNodes (nodes: Node list) : Element = Element.node Kind.Doc [] (List.map block nodes)
 
 /// The document that a Markdown text is.
-let read (text: string) : Element = Element.node Kind.Doc [] (Parser.parse text |> List.map block)
+let read (text: string) : Element = ofNodes (Parser.parse text)
 
 // ---- writing ----
 
@@ -94,13 +108,13 @@ let private line (inTable: bool) (kids: Element list) : string =
         for m in List.skip keep.Length wanted do out.Append(if m.StartsWith "[" then "[" else m) |> ignore
         openMarks <- wanted
     for e in kids do
+        switchTo (marks e)
         match e.Kind with
         | Kind.Break ->
             out.Append(if Element.flag "hard" e then "\\\n" else "\n") |> ignore
         | _ ->
-            switchTo (marks e)
             let text = Element.str "text" e
-            out.Append(if Element.flag "code" e then codeSpan inTable text else Markdown.escape inTable text) |> ignore
+            out.Append(if Element.flag "code" e then codeSpan inTable text else Escape.text inTable text) |> ignore
     switchTo []
     out.ToString()
 
@@ -108,7 +122,7 @@ let private line (inTable: bool) (kids: Element list) : string =
 let private guarded (text: string) : string =
     text.Split('\n')
     |> Array.map (fun l ->
-        match Markdown.blockStart l with
+        match Escape.blockStart l with
         | ValueSome at -> l.Substring(0, at) + "\\" + l.Substring at
         | ValueNone -> if l.StartsWith "=" then "\\" + l else l)
     |> String.concat "\n"
@@ -121,9 +135,9 @@ let rec private blockText (marker: string) (e: Element) : string =
     | Kind.Heading -> String('#', Element.int "level" 1 e) + " " + line false e.Kids
     | Kind.Paragraph -> guarded (line false e.Kids)
     | Kind.Code ->
-        let text = Element.str "text" e
+        let text = Element.plainText e
         let fence = String('`', max 3 (longestTicks text + 1))
-        fence + Element.str "language" e + "\n" + text + (if text = "" then "" else "\n") + fence
+        fence + Element.str "language" e + "\n" + text + (if e.Kids.IsEmpty then "" else "\n") + fence
     | Kind.Quote ->
         (blocks e.Kids).Split('\n') |> Array.map (fun l -> if l = "" then ">" else "> " + l) |> String.concat "\n"
     | Kind.List ->
@@ -150,7 +164,7 @@ let rec private blockText (marker: string) (e: Element) : string =
                 | _ -> "---"
             String.concat "\n" (row header :: ("| " + String.concat " | " (List.map rule header.Kids) + " |") :: List.map row rows)
     | Kind.Rule -> "***"
-    | Kind.FrontMatter -> "---\n" + Element.str "text" e + "\n---"
+    | Kind.FrontMatter -> "---\n" + Element.plainText e + "\n---"
     | Kind.Doc -> blocks e.Kids
     | _ -> guarded (line false [ e ])
 

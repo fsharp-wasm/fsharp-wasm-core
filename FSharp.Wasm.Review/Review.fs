@@ -159,7 +159,8 @@ type Review(actor: int, start: Snapshot) =
         let a, b = Lines.clamp before s.From, Lines.clamp before s.To
         let from, upTo = Pos.lower a b, Pos.higher a b
         let s = { From = from; To = upTo; Text = Lines.toText (Lines.ofText s.Text) }
-        let marked = [ for c in all () do
+        let found = all ()
+        let marked = [ for c in found do
                             match c.Passage with
                             | Some r -> yield c.Id, r
                             | None -> () ]
@@ -184,6 +185,17 @@ type Review(actor: int, start: Snapshot) =
             if keepLast then write ids.[upTo.Line] after.[from.Line + added - 1]
         text <- None
         let ids = fst (lines ())
+        // the place `at` characters into the text that was put in
+        let inserted (at: int) : Pos =
+            let head = Lines.ofText (s.Text.Substring(0, at))
+            if head.Length = 1 then { from with Col = from.Col + head.[0].Length }
+            else { Line = from.Line + head.Length - 1; Col = head.[head.Length - 1].Length }
+        // a comment whose passage was gone and comes back with what is put in (a paragraph cut and pasted elsewhere) is on it again
+        let back =
+            [ for c in found do
+                  if s.Text <> "" && c.Quote <> "" && Anchor.state before c = Lost then
+                      let at = s.Text.IndexOf c.Quote
+                      if at >= 0 then yield c.Id, { From = inserted at; To = inserted (at + c.Quote.Length) } ]
         for id, r in marked do
             let moved =
                 if r.From = r.To then
@@ -193,6 +205,7 @@ type Review(actor: int, start: Snapshot) =
                     let p, q = Splice.move true s r.From, Splice.move false s r.To
                     { From = p; To = Pos.higher p q }
             anchor tx id ids moved
+        for id, p in back do anchor tx id ids p
         comments <- None
 
     let step (label: string) (build: Tx -> unit) =

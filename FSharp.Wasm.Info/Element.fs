@@ -3,9 +3,9 @@ namespace FSharp.Wasm.Info
 open System.Text
 open FSharp.Wasm.Graph
 
-/// Where an element stands in the text it was read from (line and column from 0).
+/// Where an element stands in the text it was read from: it starts at `Col` of line `Line` and ends on line `Last` (from 0).
 [<Struct>]
-type Origin = { Line: int; Col: int }
+type Origin = { Line: int; Col: int; Last: int }
 
 /// A part of a document as a value, the same shape whatever it came from: what a reader of a format makes and a writer of one reads.  `Kind` is open (an application names its own); the kinds that
 /// formats share are in `Kind`.  `Props` are by name and hold no `Nil`.  `Origin` says where it was read and is no part of what it is (see `Element.same`).
@@ -56,7 +56,10 @@ module Element =
 
     let text (s: string) : Element = leaf Kind.Text [ "text", Text s ]
 
-    let at (line: int) (col: int) (e: Element) : Element = { e with Origin = ValueSome { Line = line; Col = col } }
+    let at (line: int) (col: int) (e: Element) : Element = { e with Origin = ValueSome { Line = line; Col = col; Last = line } }
+
+    /// A block over the lines from `first` to `last`.
+    let over (first: int) (last: int) (e: Element) : Element = { e with Origin = ValueSome { Line = first; Col = 0; Last = last } }
 
     let prop (name: string) (e: Element) : Atom =
         match e.Props |> List.tryFind (fun (n, _) -> n = name) with
@@ -84,7 +87,7 @@ module Element =
         let out = StringBuilder()
         fold (fun () x ->
                 match x.Kind with
-                | Kind.Text | Kind.Code -> out.Append(str "text" x) |> ignore
+                | Kind.Text -> out.Append(str "text" x) |> ignore
                 | Kind.Break -> out.Append(' ') |> ignore
                 | _ -> ()) () e
         out.ToString()

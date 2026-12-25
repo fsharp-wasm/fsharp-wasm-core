@@ -25,6 +25,19 @@ let private next (n: int) =
 
 let anchors =
     testList "Review.Anchors" [
+        testCase "a passage that is cut and pasted elsewhere keeps its comment" <| fun () ->
+            let r = fresh ()
+            let id = r.Add(Some(range 2 6 2 14), Kind.Change, "the kernel", You, 1L)
+            // the paragraph with its blank line is taken out, and put at the end
+            r.Splice("cut", [ splice 2 0 4 0 "" ])
+            Expect.equal (Anchor.state r.Lines (r.TryComment id).Value) Lost "gone for now"
+            r.Splice("paste", [ splice (r.Lines.Length - 1) 0 (r.Lines.Length - 1) 0 "\nBuild the core first.\n" ])
+            Expect.equal (passage r id) "the core" "back on its words"
+            Expect.equal (Anchor.state r.Lines (r.TryComment id).Value) Exact "as it was"
+            r.Undo() |> ignore
+            r.Undo() |> ignore
+            Expect.equal (passage r id) "the core" "undone, where it was"
+            Expect.equal (r.TryComment id).Value.Passage.Value.From.Line 2 "on its line"
         testCase "a passage moves with what is typed above, before and inside it, and undo brings both back" <| fun () ->
             let r = fresh ()
             let id = r.Add(Some(range 2 6 2 14), Kind.Change, "the kernel", You, 1L)

@@ -5,7 +5,6 @@ module FSharp.Wasm.Libs.InfoTests
 open Wasmecto
 open FSharp.Wasm.Graph
 open FSharp.Wasm.Info
-open FSharp.Wasm.Documents
 
 let private plan =
     "---\nowner: team\n---\n\n# Plan 2027\n\nShip the **offline** editor,\nthen the *server*.\n\n- [x] parse\n- [ ] render\n  1. canvas\n  2. pdf\n\n> measure *first*\n\n```fsharp\nlet x = 1\n```\n\n| lib | licence |\n| --- | ---: |\n| pdf.js | Apache-2.0 |\n\n***\n\nThe end."

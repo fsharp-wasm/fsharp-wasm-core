@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Markdown as elements of the information graph, read and written.  A project of its own: the graph knows no format, and Markdown knows no graph. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Markdown read into and written from the elements of FSharp.Wasm.Info. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>markdown;document;graph;fsharp;webassembly;wasmgc</PackageTags>
+    <RootNamespace>FSharp.Wasm.Info</RootNamespace>
+    <PackageId>FSharp.Wasm.Info.Markdown</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="MarkdownElement.fs" />
+  </ItemGroup>
+</Project>

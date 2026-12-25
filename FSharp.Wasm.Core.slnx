@@ -11,6 +11,7 @@
   <Project Path="FSharp.Wasm.Payroll/FSharp.Wasm.Payroll.fsproj" />
   <Project Path="FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
   <Project Path="FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
+  <Project Path="FSharp.Wasm.Info.Markdown/FSharp.Wasm.Info.Markdown.fsproj" />
   <Project Path="FSharp.Wasm.Live/FSharp.Wasm.Live.fsproj" />
   <Project Path="FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
   <Project Path="FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
