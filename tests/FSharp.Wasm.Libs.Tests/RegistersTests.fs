@@ -74,6 +74,7 @@ let suites =
             Expect.equal (byPupil.Rows, Cross.columnTotals byPupil) ([ "Ada Mwale"; "Ben" ], [ 125900.0; 0.0 ]) "by link"
             let counted = Calc.pivot index { Source = Pupils; Rows = By "status"; Columns = By "first"; Sum = None; When = [] }
             Expect.equal (counted.Columns, counted.Cells.[0], counted.Cells.[1]) ([ "Ada"; "Ben" ], [| 1.0; 0.0 |], [| 0.0; 1.0 |]) "by value"
+            Expect.equal (fees (By "way") Whole []).Cells [| [| 125900.0 |]; [| 5.0 |] |] "one line across"
         testCase "a condition reads a number as it is written" <| fun () ->
             Expect.isTrue (Rec.holds [ Is("year", [ "2027" ]) ] (record 9 Fees [ "year", Num 2027.0 ])) "2027.0 is 2027"
       ] ]

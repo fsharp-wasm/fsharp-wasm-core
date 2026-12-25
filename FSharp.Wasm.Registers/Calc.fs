@@ -4,10 +4,12 @@ namespace FSharp.Wasm.Registers
 open FSharp.Wasm.Data
 open FSharp.Wasm.Graph
 
-/// What one side of a pivot goes by: a field (a choice in the order of its options, a link by the records it names, anything else by its values), or the months of a date in a year.
+/// What one side of a pivot goes by: a field (a choice in the order of its options, a link by the records it names, anything else by its values), the months of a date in a year,
+/// or nothing (one line, "Total").
 type Axis =
     | By of field: string
     | Monthly of date: string * year: int
+    | Whole
 
 /// A table of the records of `Source`: counted, or their field `Sum` added up, for every row and column.
 type Pivot<'s> =
@@ -53,6 +55,7 @@ module Calc =
             let places = keys |> List.mapi (fun n (atom, _) -> Atom.toText atom, n) |> Map.ofList
             List.map snd keys, fun (r: Rec<'s>) -> Map.tryFind (Atom.toText (Rec.get field r)) places |> Option.defaultValue -1
         match axis with
+        | Whole -> [ "Total" ], fun _ -> 0
         | Monthly(field, year) ->
             List.ofArray Dates.monthNames,
             fun r ->
