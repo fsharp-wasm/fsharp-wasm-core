@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="Types.fs" />
     <Compile Include="Markdown.fs" />
+    <Compile Include="MarkdownElement.fs" />
     <Compile Include="Package.fs" />
     <Compile Include="Inline.fs" />
     <Compile Include="Docx.fs" />
@@ -26,5 +27,8 @@
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
   </ItemGroup>
 </Project>

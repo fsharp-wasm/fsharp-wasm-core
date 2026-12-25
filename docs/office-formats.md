@@ -45,6 +45,7 @@ names AGPL-3.0.
 
 ```
 FSharp.Wasm.Data        Zip (+ deflate), Xml (+ writer)
+FSharp.Wasm.Info        the model the typed views read into (information-graph.md)
 FSharp.Wasm.Office      the package: parts, relationships, content types; lossless open and save
   .Word  .Sheet  .Slides   typed views and builders over it, one assembly each
 FSharp.Wasm.Documents   conversions between those and Markdown (what the plan editor uses)

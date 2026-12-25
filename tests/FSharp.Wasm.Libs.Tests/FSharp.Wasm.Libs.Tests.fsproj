@@ -26,6 +26,7 @@
     <Compile Include="StoreTests.fs" />
     <Compile Include="FileStoreTests.fs" />
     <Compile Include="MarkdownTests.fs" />
+    <Compile Include="InfoTests.fs" />
     <Compile Include="LinesTests.fs" />
     <Compile Include="ReviewTests.fs" />
     <Compile Include="DocumentsTests.fs" />
@@ -41,6 +42,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Frame/FSharp.Wasm.Frame.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Live/FSharp.Wasm.Live.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Payroll/FSharp.Wasm.Payroll.fsproj" />
