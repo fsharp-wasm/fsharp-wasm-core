@@ -11,6 +11,8 @@ All notable changes to this project are documented here.
   [docs/information-graph.md](docs/information-graph.md)). A comment whose passage is cut and pasted elsewhere stays on it.
 
 ### Fixed
+- 2026-12-25: under .NET the library no longer builds its own exception classes: they hid the runtime's in every project that referenced it, so `with :? System.FormatException` caught nothing .NET threw.
+- 2026-12-25: `Parse` of the numbers and `int s`, `int64 s`, `float s` compiled for WebAssembly GC answered wrongly and silently (`int64 "1798756200000"` was cut to 32 bits, `int "x"` was 0). `ParseHelpers` has `parseWhole` and `parseNumber`, which give the value `TryParse` gives or raise what .NET raises; needs a compiler of 2026-12-25 or later.
 - 2026-12-25: `System.Math.Round` of the base library has the two overloads with a `MidpointRounding` mode (they did not compile for WebAssembly GC; needs a compiler of 2026-12-25 or later, which honours the mode)
 - 2026-12-25: `Money.scale` with `Rounding.HalfEven` took the even neighbour of the remainder's share and not of the result: 15/30 of 100001 was 50001, it is 50000.
 
