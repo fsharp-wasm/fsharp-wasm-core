@@ -116,6 +116,7 @@ let money =
             Expect.equal (at Rounding.HalfEven 5L) (0L, 0L) "half even: 0.5 goes to 0"
             Expect.equal ((Money.scale Rounding.HalfEven 15L 10L (usd 1L)).Minor, (Money.scale Rounding.HalfEven 25L 10L (usd 1L)).Minor) (2L, 2L) "1.5 and 2.5 go to 2"
             Expect.equal ((Money.scale Rounding.HalfEven 35L 10L (usd 1L)).Minor, (Money.scale Rounding.HalfEven 35L 10L (usd -1L)).Minor) (4L, -4L) "3.5 goes to 4"
+            Expect.equal ((Money.scale Rounding.HalfEven 15L 30L (usd 100001L)).Minor, (Money.scale Rounding.HalfEven 15L 30L (usd -100001L)).Minor) (50000L, -50000L) "the even one of the whole result, not of the remainder's share"
             Expect.equal (at Rounding.HalfUp 4L, at Rounding.HalfUp 6L) ((0L, 0L), (1L, -1L)) "not a half: the nearest"
             Expect.equal ((Money.scale Rounding.Down 26L 10L (usd 100L)).Minor, (Money.scale Rounding.Up 24L 10L (usd 100L)).Minor) (260L, 240L) "whole results are exact in every mode"
         testCase "a percentage in basis points: tax and discount" <| fun () ->
@@ -219,4 +220,16 @@ let csv =
             Expect.equal bad 0 "every record came back"
     ]
 
-let suites : Test list = [ numbers; json; money; csv ]
+let sha =
+    let hex (bytes: byte[]) = bytes |> Array.map (fun b -> let d = "0123456789abcdef" in string d.[int b >>> 4] + string d.[int b &&& 15]) |> String.concat ""
+    let ofAscii (s: string) = Sha256.hash [| for c in s -> byte c |] |> hex
+    testList "Sha256" [
+        testCase "the vectors of FIPS 180-4, and lengths around a block" <| fun () ->
+            Expect.equal (ofAscii "") "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" "nothing"
+            Expect.equal (ofAscii "abc") "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" "three"
+            Expect.equal (ofAscii "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" "two blocks"
+            Expect.equal (ofAscii (System.String('a', 64))) "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb" "a whole block"
+            Expect.equal (ofAscii (System.String('a', 200))) "c2a908d98f5df987ade41b5fce213067efbcc21ef2240212a41e54b5e7c28ae5" "several"
+    ]
+
+let suites : Test list = [ numbers; json; money; csv; sha ]

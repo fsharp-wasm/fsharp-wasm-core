@@ -15,7 +15,7 @@ type ArrayEnumerator<'T>(items: 'T array) =
 
 /// LIFO.  The primary constructor takes the initial items (pushed in order: the first ends up at the bottom, as in the BCL);
 /// the other constructors delegate to it — a secondary constructor with a `then` block is not something the backend builds.
-type Stack<'T when 'T : equality>(initial: seq<'T>) =
+type Stack<'T>(initial: seq<'T>) =
     let mutable items : 'T array = Array.zeroCreate 4
     let mutable count = 0
     do
@@ -40,14 +40,14 @@ type Stack<'T when 'T : equality>(initial: seq<'T>) =
         count <- count + 1
 
     member _.Pop() : 'T =
-        if count = 0 then failwith "Stack empty."
+        if count = 0 then invalidOp "Stack empty."
         count <- count - 1
         let item = items.[count]
         items.[count] <- Unchecked.defaultof<'T>     // do not keep a popped reference alive
         item
 
     member _.Peek() : 'T =
-        if count = 0 then failwith "Stack empty."
+        if count = 0 then invalidOp "Stack empty."
         items.[count - 1]
 
     /// The BCL's non-throwing pair: false (and `result` untouched) when the stack is empty.
@@ -71,7 +71,7 @@ type Stack<'T when 'T : equality>(initial: seq<'T>) =
         let mutable found = false
         let mutable i = 0
         while not found && i < count do
-            if items.[i] = item then found <- true
+            if Unchecked.equals items.[i] item then found <- true
             i <- i + 1
         found
 
@@ -95,7 +95,7 @@ type Stack<'T when 'T : equality>(initial: seq<'T>) =
     /// `Stack(capacity)`: the capacity is only a hint.
     new(_capacity: int) = Stack<'T>(Seq.empty)
 
-type Queue<'T when 'T : equality>() =
+type Queue<'T>() =
     let mutable items : 'T array = Array.zeroCreate 4
     let mutable head = 0
     let mutable count = 0
@@ -112,7 +112,7 @@ type Queue<'T when 'T : equality>() =
         count <- count + 1
 
     member _.Dequeue() : 'T =
-        if count = 0 then failwith "Queue empty."
+        if count = 0 then invalidOp "Queue empty."
         let item = items.[head]
         items.[head] <- Unchecked.defaultof<'T>
         head <- (head + 1) % items.Length
@@ -120,7 +120,7 @@ type Queue<'T when 'T : equality>() =
         item
 
     member _.Peek() : 'T =
-        if count = 0 then failwith "Queue empty."
+        if count = 0 then invalidOp "Queue empty."
         items.[head]
 
     member _.Clear() : unit =
@@ -132,7 +132,7 @@ type Queue<'T when 'T : equality>() =
         let mutable found = false
         let mutable i = 0
         while not found && i < count do
-            if items.[(head + i) % items.Length] = item then found <- true
+            if Unchecked.equals items.[(head + i) % items.Length] item then found <- true
             i <- i + 1
         found
 
@@ -176,7 +176,7 @@ type IComparer<'T> =
 
 /// Chained hash table with the .NET layout: entries are handed out in index order, a removed entry joins a free
 /// list that the next insert reuses first — so enumeration order is the BCL's.
-type Dictionary<'K, 'V when 'K : equality>(?items: seq<KeyValuePair<'K, 'V>>, ?comparer: IEqualityComparer<'K>) =
+type Dictionary<'K, 'V>(?items: seq<KeyValuePair<'K, 'V>>, ?comparer: IEqualityComparer<'K>) =
     let mutable buckets : int array = Array.zeroCreate 0      // entry index + 1; 0 = empty bucket
     let mutable hashes : int array = Array.zeroCreate 0       // < 0: the entry is on the free list
     let mutable next : int array = Array.zeroCreate 0         // next entry of the chain, or of the free list (index + 1)
@@ -190,11 +190,11 @@ type Dictionary<'K, 'V when 'K : equality>(?items: seq<KeyValuePair<'K, 'V>>, ?c
     let hashOf (key: 'K) : int =
         match comparer with
         | Some c -> c.GetHashCode key
-        | None -> hash key
+        | None -> Unchecked.hash key
     let same (a: 'K) (b: 'K) : bool =
         match comparer with
         | Some c -> c.Equals(a, b)
-        | None -> a = b
+        | None -> Unchecked.equals a b
 
     let find (key: 'K) : int =
         if buckets.Length = 0 then -1 else
@@ -235,7 +235,7 @@ type Dictionary<'K, 'V when 'K : equality>(?items: seq<KeyValuePair<'K, 'V>>, ?c
     let insert (key: 'K) (value: 'V) (overwrite: bool) (throwOnDuplicate: bool) : bool =
         let existing = find key
         if existing >= 0 then
-            if throwOnDuplicate then failwith "An item with the same key has already been added."
+            if throwOnDuplicate then invalidArg "key" "An item with the same key has already been added."
             if overwrite then values.[existing] <- value
             false
         else
@@ -356,7 +356,7 @@ type Dictionary<'K, 'V when 'K : equality>(?items: seq<KeyValuePair<'K, 'V>>, ?c
     new(comparer: IEqualityComparer<'K>) = Dictionary<'K, 'V>(?comparer = Some comparer)
     new(_capacity: int, comparer: IEqualityComparer<'K>) = Dictionary<'K, 'V>(?comparer = Some comparer)
 
-type HashSet<'T when 'T : equality>(?items: seq<'T>, ?comparer: IEqualityComparer<'T>) =
+type HashSet<'T>(?items: seq<'T>, ?comparer: IEqualityComparer<'T>) =
     let table = Dictionary<'T, bool>(?comparer = comparer)
     do
         match items with

@@ -5,7 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>preview</LangVersion>
     <IsPackable>true</IsPackable>
-    <Description>JSON, number parsing: a value type, a writer, a parser that reports the position of the first problem. No dependencies; runs under .NET and as WebAssembly GC.</Description>
+    <Description>JSON, CSV, amounts, calendar days, base64 and XLSX workbooks: written out, with positions for the first problem. No dependencies; runs under .NET and as WebAssembly GC.</Description>
     <PackageTags>json;parser</PackageTags>
     <RootNamespace>FSharp.Wasm.Data</RootNamespace>
     <PackageId>FSharp.Wasm.Data</PackageId>
@@ -14,8 +14,16 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Numbers.fs" />
+    <Compile Include="Dates.fs" />
     <Compile Include="Money.fs" />
     <Compile Include="Json.fs" />
+    <Compile Include="Results.fs" />
     <Compile Include="Csv.fs" />
+    <Compile Include="Inflate.fs" />
+    <Compile Include="Zip.fs" />
+    <Compile Include="Xml.fs" />
+    <Compile Include="Base64.fs" />
+    <Compile Include="Sha256.fs" />
+    <Compile Include="Xlsx.fs" />
   </ItemGroup>
 </Project>

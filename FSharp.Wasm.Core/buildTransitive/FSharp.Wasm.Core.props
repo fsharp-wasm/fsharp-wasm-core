@@ -3,6 +3,6 @@
        depends on it).  For the fsharp-wasm compiler, which sets FABLE_COMPILER_WASMGC, the sources of the base library come first in the compile list of the
        project: the Dictionary, the HashSet and the others are then the program's own types, as they are when a checkout of the library is imported by
        FSharp.Wasm.Core.props.  Under .NET nothing happens: the program uses the BCL.  A program that wants only part of the library sets FSharpWasmCoreOnly
-       (Interop;Bcl;Option;Result;Collections;Lists;Math) in its Directory.Build.props; the default is Collections. -->
+       (Interop;Bcl;Option;Result;Collections;Lists;Math) in its Directory.Build.props; the default is all of them (as the project of the library compiles them). -->
   <Import Project="$(MSBuildThisFileDirectory)../fable/FSharp.Wasm.Core.props" Condition="'$(FABLE_COMPILER_WASMGC)' == 'True'" />
 </Project>

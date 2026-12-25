@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Payroll: the pay of a month.  What a country asks is data (rules with the month they start), so an application brings the people and their pay and takes the slips, the
+       amounts to remit and the cost.  Amounts are whole minor units in int64, rates basis points.  Depends on FSharp.Wasm.Data only; runs under .NET and as WasmGC and is tested both ways
+       (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Payroll of a month from dated rules: shares with a ceiling, progressive bands, employee and employer parts, proration; the rules of Zambia. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>payroll;paye;zambia</PackageTags>
+    <RootNamespace>FSharp.Wasm.Payroll</RootNamespace>
+    <PackageId>FSharp.Wasm.Payroll</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Payroll.fs" />
+    <Compile Include="Zambia.fs" />
+  </ItemGroup>
+</Project>

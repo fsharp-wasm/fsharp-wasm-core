@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Accounts: people who share sealed records.  An application brings a `Policy` (its roles, the kinds of data with a key of their own, who may do what) and takes accounts,
+       passwords, keys sealed under them, the exchange with a server that cannot read what it keeps, and the server's rules.  No host and no UI in it: keys and the network are ports, the
+       server a get and a put.  Depends on FSharp.Wasm.Data only; runs under .NET and as WasmGC and is tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Accounts, roles and end-to-end sealed offline sync: a policy as data, the client state machine, the server rules. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>accounts;roles;encryption;offline;sync</PackageTags>
+    <RootNamespace>FSharp.Wasm.Accounts</RootNamespace>
+    <PackageId>FSharp.Wasm.Accounts</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Policy.fs" />
+    <Compile Include="Account.fs" />
+    <Compile Include="Wire.fs" />
+    <Compile Include="Ledger.fs" />
+    <Compile Include="Session.fs" />
+    <Compile Include="Driver.fs" />
+  </ItemGroup>
+</Project>

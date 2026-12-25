@@ -68,3 +68,10 @@ workspace are saved to a directory and opened by a fresh model) and by `tools/su
 - `Repository.load` of the SaaS demo reads the records one after the other: for the changes of a workspace made by hand, not for thousands.
 - Nothing here is encrypted, and `localStorage` is readable by every script of the page's origin.
 - Two tabs of one browser write the same keys: the last write wins, and nothing tells the other tab.
+
+## A document that is changed offline: `Replica`
+
+For a document that several devices change by commands (not by saving its text over), `Replica` and `Authority` (2026-12-24, first consumer: fsharp-wasm-logistic).  The authority applies the commands in
+the order they arrive and logs every one, the refused ones with the reason; a replica shows its pending commands on top of the log it has read, and learns from that log alone what arrived and what was
+refused, so a lost answer costs a repeated delivery and nothing else (a command is identified by device and number).  `apply` is the application's pure function and must be deterministic.  The log is
+replayed on start and is not compacted yet.

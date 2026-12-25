@@ -11,7 +11,8 @@ source "$ROOT/build/env.sh"
 OUT="$ROOT/dist/nupkg"
 VERSION="${1:-0.1.0-preview}"
 rm -rf "$OUT"; mkdir -p "$OUT"
-for p in Interop Core Data Ui Edit Icons Design Frame Graph Formula Live Actors; do
-  dotnet pack "$ROOT/FSharp.Wasm.$p/FSharp.Wasm.$p.fsproj" -c Release -p:Version="$VERSION" -o "$OUT" --nologo -v q
+# Every project that says IsPackable is packed: a list kept by hand here forgot Persist, Store, Store.Files and Sim for a month (found 2026-12-25, when the apps were measured against nuget.org).
+for proj in $(grep -l '<IsPackable>true' "$ROOT"/FSharp.Wasm.*/FSharp.Wasm.*.fsproj | sort); do
+  dotnet pack "$proj" -c Release -p:Version="$VERSION" -o "$OUT" --nologo -v q
 done
 ls -1 "$OUT"

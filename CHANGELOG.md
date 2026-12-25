@@ -4,14 +4,22 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- 2026-12-25: `Money.scale` with `Rounding.HalfEven` took the even neighbour of the remainder's share and not of the result: 15/30 of 100001 was 50001, it is 50000.
+
 ### Moved
 - `FSharp.Wasm.Plc` (IEC 61131-3 Structured Text) and `FSharp.Wasm.Telemetry` (tags, ISA-18.2 alarms, historian) with their suites to [fsharp-wasm-scada](https://github.com/fsharp-wasm/fsharp-wasm-scada), 2026-12-04: SCADA and programmable control are one subject and have a repository of their own. Their history up to the move is here (the PLC: 6eb5406). The base library, the supervisor of `FSharp.Wasm.Actors` and the numbers of `FSharp.Wasm.Data` that they build on stay.
 
 ### Changed
+- The exception classes (`Exception.fs`) come with the group `Collections`, the default, and not only with `Bcl`; `KeyNotFoundException` is in `System.Collections.Generic`, where .NET has it (was `System`). `Stack` and `Queue` raise `InvalidOperationException` when empty, `Dictionary.Add` of a key that is there `ArgumentException`, `Option.get None` `ArgumentException`, `Math.Clamp` with `min > max` `ArgumentException`, `Math.Sign` of NaN an exception (was 0). Needs fsharp-wasm with the same change. 2026-12-24.
+- `Map` and `Set` raise what .NET raises: `KeyNotFoundException` for a key that is not there (`find`, `pick`, `findKey`), `ArgumentException` for `minElement` and `maxElement` of an empty set (were `failwith`). With `FSZ` defined (fsharp-zero compiles the two files) their modules sit in `FSharp.Wasm.Core`.
 - `Map` and `Set` (`Collections/Map.fs`, `Set.fs`) are weight-balanced trees (were unbalanced: 20 000 ascending keys overflowed the stack of the host), `count` is O(1), with the members of the .NET types (`FSharpMap__get_Count`, `__get_Item`, `__ContainsKey`, …; `FSharpSet__Contains`, …) and more of the F# surface (`Map.change`, `foldBack`, `partition`, `tryFindKey`, `findKey`, `pick`, `tryPick`, `minKeyValue`, `maxKeyValue`, `toSeq`, `toArray`, `ofSeq`, `ofArray`; `Set.foldBack`, `partition`, `isSuperset`, `isProperSubset`, `toSeq`, `toArray`, `ofSeq`; `Set.map` takes the comparison of its result). 2026-12-22.
 - `FSharp.Wasm.Actors`: the results of a pool are a `Map<int,'Result>` again (were a list of pairs): the compiler compiles a Map as a record field now. `Pool.Results` changes its type.
 
 ### Added
+- 2026-12-25: `FSharp.Wasm.Accounts`: accounts, roles and end-to-end sealed offline sync, lifted out of `fsharp-wasm-teach`. An application brings a `Policy`; `Session` is the client as a state with an outbox, `Driver` carries out its effects over ports, `Ledger` is the server over a get and a put. 439 tests pass as WebAssembly GC, 444 under .NET.
+- 2026-12-25: `FSharp.Wasm.Payroll`: the pay of a month from dated rules that are data (shares with a ceiling, progressive bands, employee and employer parts, proration, remittances) and the rules of Zambia with their sources. First user: fsharp-wasm-teach.
+- `FSharp.Wasm.Documents`: `Docx.read` and `Pdf.read : byte[] -> Result<Document,string>`; a remark says what it asks for (`Wish`). In `FSharp.Wasm.Data`: `Inflate`, `Zip`, `Xml`, `Dates.days` and `Dates.parse` (2026-12-24).
 - `FSharp.Wasm.Data.Csv` (`Csv.fs`): CSV as RFC 4180 writes it: `parse`, `parseWith` (a semicolon, a tab for TSV), `write`, `writeWith`; fields in quotes with doubled quotes and line breaks inside, any of CRLF, LF and CR, a byte order mark ignored, and an `Error` that names line and column for what is not CSV.
 - `FSharp.Wasm.Frame.Table` (`Table.fs`): a table of typed columns (`Ints`, `Floats`, `Texts`, `Bools`): `make`, `filter`, `take`, `slice`, `select`, `add`, a stable multi-key `sortBy`, `groupBy` with `Reduce.Count`, `Sum`, `Mean`, `Min` and `Max`, `join` (`Inner`, `Left`), `toCsv` and `ofCsv` (the column types are read from the text). `Frame` references `Data` now. 9 tests of the table and 7 of the CSV, under .NET and as WebAssembly GC.
 - `FSharp.Wasm.Edit.TextBuf` (`Text.fs`): a line of text being edited, with a caret and a selection: motion by character, word and line, Shift to extend, deletion by character and word, cut, a pasted text as one line, surrogate pairs whole (docs/edit.md). Accounting, the widget editor, the newsletter and SCADA each had, or were going to write, a text that grows at its end.
