@@ -9,6 +9,7 @@
   <Project Path="FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
   <Project Path="FSharp.Wasm.Accounts/FSharp.Wasm.Accounts.fsproj" />
   <Project Path="FSharp.Wasm.Payroll/FSharp.Wasm.Payroll.fsproj" />
+  <Project Path="FSharp.Wasm.Registers/FSharp.Wasm.Registers.fsproj" />
   <Project Path="FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
   <Project Path="FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
   <Project Path="FSharp.Wasm.Info.Markdown/FSharp.Wasm.Info.Markdown.fsproj" />

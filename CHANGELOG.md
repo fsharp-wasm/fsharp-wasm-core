@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- 2026-12-25: `FSharp.Wasm.Registers`: registers as data (columns, links, codes, typed values, derived columns, pivots), from the school application, generic over its union of registers and its compartments.
 - 2026-12-25: **`FSharp.Wasm.Qr`**: QR codes (byte mode, all versions and levels), under .NET and as WebAssembly GC.
 - 2026-12-25: **documents and their review**: `FSharp.Wasm.Markdown` (parser with source positions), `FSharp.Wasm.Review` (comments anchored to lines of a `Graph` document, export for a model of language
   and the check of its answer), `FSharp.Wasm.Documents` (Word and PDF read with their comments), `Store.Projects`, and `FSharp.Wasm.Info` with `Info.Markdown` (documents as one kind of graph,
