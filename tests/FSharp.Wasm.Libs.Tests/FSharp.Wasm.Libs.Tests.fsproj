@@ -34,6 +34,7 @@
     <Compile Include="ResultsTests.fs" />
     <Compile Include="PayrollTests.fs" />
     <Compile Include="AccountsTests.fs" />
+    <Compile Include="QrTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>
@@ -58,6 +59,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Documents/FSharp.Wasm.Documents.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Qr/FSharp.Wasm.Qr.fsproj" />
     <ProjectReference Include="../../lib/wasmecto/src/Wasmecto.fsproj" />
   </ItemGroup>
 </Project>

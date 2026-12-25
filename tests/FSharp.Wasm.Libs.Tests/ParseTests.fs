@@ -1,4 +1,4 @@
-/// The tests of ParseHelpers: what `Int32.TryParse`, `Int64.TryParse` and `Double.TryParse` are compiled to.  The expected answers are what .NET gives for the plain overloads (the invariant culture,
+/// The tests of ParseHelpers: what `Parse` and `TryParse` of the numbers are compiled to.  The expected answers are what .NET gives for the plain overloads (the invariant culture,
 /// `NumberStyles.Integer` and `NumberStyles.Float`); each was read from the BCL once and written down here, so the same table runs under .NET and as WebAssembly GC.
 module FSharp.Wasm.Libs.ParseTests
 
@@ -93,4 +93,40 @@ let numbers =
                   "4.9e-324", 4.9e-324; "2.2250738585072014e-308", 2.2250738585072014e-308; "0.30000000000000004", 0.30000000000000004 ] "Double"
     ]
 
-let suites = [ wholes; numbers ]
+/// What a `Parse` answered: the value's text, or the exception's kind and message.
+let private parsed (read: unit -> 'a) : string =
+    try string (read ()) with
+    | :? System.FormatException as e -> "format: " + e.Message
+    | :? System.OverflowException as e -> "overflow: " + e.Message
+
+let private kind (read: unit -> 'a) : string =
+    let answer = parsed read
+    if answer.StartsWith "format:" then "format" elif answer.StartsWith "overflow:" then "overflow" else answer
+
+/// `Parse` and the conversions as a program writes them: this is the compiler's work as much as the library's.
+let parsing =
+    testList "ParseHelpers Parse and the conversions" [
+        testCase "a conversion of a text keeps every bit of its type" <| fun () ->
+            Expect.equal (int64 "1798756200000") 1798756200000L "a time in milliseconds"
+            Expect.equal (System.Int64.Parse "-9223372036854775808") System.Int64.MinValue "Int64.MinValue"
+            Expect.equal (uint64 "18446744073709551615") System.UInt64.MaxValue "UInt64.MaxValue"
+            Expect.equal (uint32 "4294967295") System.UInt32.MaxValue "UInt32.MaxValue"
+            Expect.equal (int "-42", System.Int32.Parse " +7 ") (-42, 7) "Int32"
+            Expect.equal (byte "255", int16 "-32768") (255uy, -32768s) "the small types"
+        testCase "a number with a point or an exponent is read like TryParse reads it" <| fun () ->
+            Expect.equal (float "1e3", System.Double.Parse " 2.5 ", float "-0.125") (1000.0, 2.5, -0.125) "Double"
+            Expect.equal (float32 "0.5") 0.5f "Single"
+        testCase "a text that is no number raises FormatException, never 0" <| fun () ->
+            Expect.equal (parsed (fun () -> System.Int32.Parse "x")) "format: The input string 'x' was not in a correct format." "Int32"
+            Expect.equal (parsed (fun () -> System.Int64.Parse "12abc")) "format: The input string '12abc' was not in a correct format." "Int64"
+            Expect.equal (parsed (fun () -> System.Double.Parse "abc")) "format: The input string 'abc' was not in a correct format." "Double"
+            Expect.equal (kind (fun () -> int "1.5"), kind (fun () -> int64 ""), kind (fun () -> float "")) ("format", "format", "format") "the conversions"
+        testCase "a number the type cannot hold raises OverflowException, never a wrapped one" <| fun () ->
+            Expect.equal (parsed (fun () -> System.Int32.Parse "2147483648")) "overflow: Value was either too large or too small for an Int32." "Int32"
+            Expect.equal (parsed (fun () -> System.Int64.Parse "99999999999999999999")) "overflow: Value was either too large or too small for an Int64." "Int64"
+            Expect.equal (parsed (fun () -> System.Byte.Parse "256")) "overflow: Value was either too large or too small for an unsigned byte." "Byte"
+            Expect.equal (parsed (fun () -> System.UInt32.Parse "-1")) "overflow: Value was either too large or too small for a UInt32." "UInt32"
+            Expect.equal (kind (fun () -> int "99999999999"), kind (fun () -> byte "300")) ("overflow", "overflow") "the conversions"
+    ]
+
+let suites = [ wholes; numbers; parsing ]
