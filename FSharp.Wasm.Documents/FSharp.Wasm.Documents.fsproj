@@ -21,10 +21,12 @@
     <Compile Include="PdfFonts.fs" />
     <Compile Include="Pdf.fs" />
     <Compile Include="PdfWrite.fs" />
+    <Compile Include="Reviews.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
   </ItemGroup>
 </Project>
