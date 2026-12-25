@@ -1,10 +1,4 @@
 <Project>
-  <!-- A library asks for the lowest FSharp.Core it works with, not the one of the SDK that packed it.  The release of 0.2.0-preview was packed on a runner with SDK 11 and asked its consumers
-       for FSharp.Core 11.0.102: an application on SDK 10 (FSharp.Core 10.1) stopped at run time with a FileNotFoundException for FSharp.Core 11.0.0.0 (found 2026-12-25, restoring the SaaS
-       application from nuget.org).  An application on SDK 11 gets its own, which is higher. -->
-  <PropertyGroup>
-    <FSharpCoreImplicitPackageVersion Condition="'$(FSharpCoreImplicitPackageVersion)' == ''">10.0.100</FSharpCoreImplicitPackageVersion>
-  </PropertyGroup>
   <!-- Packages: the library projects (FSharp.Wasm.*) opt in with <IsPackable>true</IsPackable>; tests and tools do not.  `bash build/pack.sh [version]` packs them.
        What is common to all of them is here, so that a project says only what is its own: its description and its tags. -->
   <PropertyGroup>
