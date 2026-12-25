@@ -10,7 +10,7 @@ All notable changes to this project are documented here.
   [docs/information-graph.md](docs/information-graph.md)). A comment whose passage is cut and pasted elsewhere stays on it.
 
 ### Fixed
-- 2026-12-25: `ParseHelpers` come with the group `Collections` too, and `ParseHelpers.isInteger` tells a number too large from a text that is none: fsharp-wasm compiles every `Parse` to these helpers and raises what .NET raises.
+- 2026-12-25: `ParseHelpers` come with every selection of groups, and `ParseHelpers.isInteger` tells a number too large from a text that is none: fsharp-wasm compiles every `Parse` to these helpers and raises what .NET raises.
 - 2026-12-25: `System.Math.Round` of the base library has the two overloads with a `MidpointRounding` mode (they did not compile for WebAssembly GC; needs a compiler of 2026-12-25 or later, which honours the mode)
 - 2026-12-25: `Money.scale` with `Rounding.HalfEven` took the even neighbour of the remainder's share and not of the result: 15/30 of 100001 was 50001, it is 50000.
 

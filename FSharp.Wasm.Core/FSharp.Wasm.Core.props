@@ -14,7 +14,8 @@
        (Interop;Bcl;Option;Result;Collections;Lists;Math); the default is all of them: what a program gets from the package is what it gets from a checkout (the project of this
        library compiles every group), so that a library written against `System.Math` or `Option` builds the same way in both (measured 2026-12-25: with Collections alone a program from
        packages stopped at `System.Math.get_PI`).
-       The exception classes come with Collections too: what a collection raises is then a class a handler can name.  So do the helpers of `Parse` and `TryParse`.
+       The exception classes come with Collections too: what a collection raises is then a class a handler can name.  The helpers of `Parse` and `TryParse`
+       come with every selection: `int "42"` is F#, not a part of the library a program opts into.
        Bcl is the System.* surface written in F# (Exception types, System.Math, interfaces, Task, runtime helpers). -->
   <PropertyGroup>
     <FSharpWasmCoreDir Condition="'$(FSharpWasmCoreDir)' == ''">$(MSBuildThisFileDirectory)</FSharpWasmCoreDir>
@@ -36,7 +37,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Collections/System.StringComparer.fs"        Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/ListHelpers.fs"                  Condition="$(FSharpWasmCoreOnly.Contains('Lists'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math/MathHelpers.fs"                         Condition="$(FSharpWasmCoreOnly.Contains('Math'))" />
-    <Compile Include="$(MSBuildThisFileDirectory)Math/ParseHelpers.fs"                        Condition="$(FSharpWasmCoreOnly.Contains('Math')) Or $(FSharpWasmCoreOnly.Contains('Collections'))" />
+    <Compile Include="$(MSBuildThisFileDirectory)Math/ParseHelpers.fs" />
     <Compile Include="$(MSBuildThisFileDirectory)Task.fs"                                     Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
     <Compile Include="$(MSBuildThisFileDirectory)RuntimeHelper.fs"                            Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
   </ItemGroup>
