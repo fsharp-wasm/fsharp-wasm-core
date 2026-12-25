@@ -70,6 +70,8 @@ type Math private () =
     static member Round(value: float)    : float   = System.Math.Round(value)
     static member Round(value: float32)  : float32 = float32 (System.Math.Round(float value))
     static member Round(value: float, digits: int) : float = System.Math.Round(value, digits)
+    static member Round(value: float, mode: System.MidpointRounding) : float = System.Math.Round(value, mode)
+    static member Round(value: float, digits: int, mode: System.MidpointRounding) : float = System.Math.Round(value, digits, mode)
 
     // Sqrt / Cbrt / Pow / Exp / Log
     static member Sqrt(value: float)    : float   = sqrt value

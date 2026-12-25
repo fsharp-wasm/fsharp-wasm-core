@@ -74,6 +74,11 @@ let mathTests =
                 // .NET uses banker's rounding (round half to even)
                 Expect.floatClose Accuracy.high (Math.Round 2.5) 2.0 "banker's round 2.5"
             }
+            test "Round with a mode, and with digits and a mode" {
+                Expect.floatClose Accuracy.high (Math.Round(2.5, MidpointRounding.AwayFromZero)) 3.0 "away from zero"
+                Expect.floatClose Accuracy.high (Math.Round(-1.25, 1, MidpointRounding.AwayFromZero)) -1.3 "one digit, away from zero"
+                Expect.floatClose Accuracy.high (Math.Round(2.7, MidpointRounding.ToZero)) 2.0 "toward zero"
+            }
             test "Round(3.5) = 4.0 (banker's rounding)" {
                 Expect.floatClose Accuracy.high (Math.Round 3.5) 4.0 "banker's round 3.5"
             }
