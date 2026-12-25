@@ -1,7 +1,7 @@
-/// FSharp.Wasm.Core — what `Int32.TryParse`, `Int64.TryParse`, `Double.TryParse` and their relatives are made of.
+/// FSharp.Wasm.Core — what `Int32.TryParse`, `Int64.TryParse`, `Double.TryParse`, their relatives and every `Parse` are made of.
 /// Pure F#, compiled by the fsharp-wasm backend.  The compiler turns a call of `TryParse` (in every form: `match Int32.TryParse s with | true, n`, `let ok, n = …`, `Int32.TryParse(s, &n)`)
 /// into a call of `isWhole` or `isNumber` and, when that says yes, a call of `wholeValue` or `numberValue` stored into the out value; the names are the contract (`ParseHelpers_<name>`), as for
-/// MathHelpers.  What it accepts is what .NET accepts for the plain overload (`NumberStyles.Integer` and `NumberStyles.Float`, the invariant culture): white space around the text, one sign, ASCII digits;
+/// MathHelpers.  A `Parse` is the same two questions, and raises FormatException or OverflowException (`isInteger`) where `TryParse` says no.  What it accepts is what .NET accepts for the plain overload (`NumberStyles.Integer` and `NumberStyles.Float`, the invariant culture): white space around the text, one sign, ASCII digits;
 /// for a number also one decimal point, an exponent, and the words NaN and Infinity.  Not hexadecimal, currency or any digit but 0 to 9.  The group separator "," is taken by `isNumber` as the plain overload
 /// of `Double.TryParse` takes it (after the first digit, before the point, any number of them: "1,5" is 15) and not by `isWhole`, as `Int32.TryParse` does not.
 /// A number is the nearest double (ties to even), as in .NET, for every text: the common cases by one exact multiplication or division, the rest by exact integer arithmetic.
@@ -23,35 +23,39 @@ let private last (s: string) (from: int) : int =
     while j > from && isWhite s.[j - 1] do j <- j - 1
     j
 
-/// A whole number: an optional sign and at least one digit, nothing else.  Its magnitude is kept in 64 bits; `valid` is false when it is not a whole number or the magnitude does not fit them.
-/// (The limit is checked without a division: 1844674407370955161 is the largest magnitude that can take one digit more.)
-let private scan (s: string) : struct (bool * bool * uint64) =
-    if System.String.IsNullOrEmpty s then struct (false, false, 0UL)
+/// A whole number: an optional sign and at least one digit, nothing else.  Its magnitude is kept in 64 bits; `written` is false when the text is not a whole number, `fits` when the magnitude does
+/// not fit them.  (The limit is checked without a division: 1844674407370955161 is the largest magnitude that can take one digit more.)
+let private scan (s: string) : struct (bool * bool * bool * uint64) =
+    if System.String.IsNullOrEmpty s then struct (false, false, false, 0UL)
     else
         let from = first s
         let upto = last s from
         let signed = from < upto && (s.[from] = '-' || s.[from] = '+')
         let negative = signed && s.[from] = '-'
         let start = if signed then from + 1 else from
-        if start >= upto then struct (false, false, 0UL)
-        else
-            let mutable acc = 0UL
-            let mutable ok = true
-            let mutable i = start
-            while ok && i < upto do
-                let c = s.[i]
-                if isDigit c then
-                    let d = uint64 (int c - int '0')
-                    if acc > 1844674407370955161UL || (acc = 1844674407370955161UL && d > 5UL) then ok <- false
-                    else acc <- acc * 10UL + d
-                else ok <- false
-                i <- i + 1
-            struct (ok, negative, acc)
+        let mutable acc = 0UL
+        let mutable written = start < upto
+        let mutable fits = true
+        let mutable i = start
+        while written && i < upto do
+            let c = s.[i]
+            if isDigit c then
+                let d = uint64 (int c - int '0')
+                if acc > 1844674407370955161UL || (acc = 1844674407370955161UL && d > 5UL) then fits <- false
+                else acc <- acc * 10UL + d
+            else written <- false
+            i <- i + 1
+        struct (written, fits, negative, acc)
+
+/// Whether `s` is written as a whole number, of any size: what tells the OverflowException of a `Parse` from its FormatException.
+let isInteger (s: string) : bool =
+    let struct (written, _, _, _) = scan s
+    written
 
 /// Whether `s` is a whole number that fits the type of `bitsize` bits, `unsigned` or not (`SByte` 8, `Int16` 16, `Int32` 32, `Int64` 64 …).  "-0" is a whole number, 0, of every type.
 let isWhole (s: string) (unsigned: bool) (bitsize: int) : bool =
-    let struct (ok, negative, magnitude) = scan s
-    if not ok then false
+    let struct (written, fits, negative, magnitude) = scan s
+    if not (written && fits) then false
     elif unsigned then
         if negative then magnitude = 0UL
         elif bitsize >= 64 then true
@@ -61,7 +65,7 @@ let isWhole (s: string) (unsigned: bool) (bitsize: int) : bool =
 
 /// The number of a whole number that `isWhole` accepted, as 64 bits: negative as two's complement, and an unsigned one above Int64.MaxValue as the same bits (the caller narrows or reinterprets).
 let wholeValue (s: string) : int64 =
-    let struct (_, negative, magnitude) = scan s
+    let struct (_, _, negative, magnitude) = scan s
     if negative then int64 (0UL - magnitude) else int64 magnitude
 
 // ─── Numbers with a point and an exponent ────────────────────────────────────

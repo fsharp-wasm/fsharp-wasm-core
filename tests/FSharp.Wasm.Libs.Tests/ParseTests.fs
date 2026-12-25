@@ -27,6 +27,10 @@ let wholes =
                   "", "no"; " ", "no"; "-", "no"; "+", "no"; "--1", "no"; "+-1", "no"; "1-", "no"
                   "12abc", "no"; "1 2", "no"; "1,000", "no"; "1.5", "no"; "1e3", "no"; "0x10", "no"
                   "\u0661\u0662", "no"; "\u00a012", "no" ] "Int32"
+        testCase "a whole number of any size is written as one: the OverflowException of a Parse, not its FormatException" <| fun () ->
+            table ParseHelpers.isInteger
+                [ "1", true; " -99999999999999999999999 ", true; "+0", true
+                  "", false; "-", false; "1.5", false; "12a", false; "99999999999999999999999a", false ] "isInteger"
         testCase "Int32 holds -2147483648 to 2147483647" <| fun () ->
             table (fun t -> whole t false 32)
                 [ "2147483647", "2147483647"; "2147483648", "no"; "-2147483648", "-2147483648"; "-2147483649", "no"
