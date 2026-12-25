@@ -195,6 +195,8 @@ let format =
             Expect.equal (Format.amount 999.999) "1,000.00" "rounds up across a group"
             Expect.equal (Format.amount -42.5) "-42.50" "negative"
             Expect.equal (Format.amount -0.004) "0.00" "no minus on zero"
+            Expect.equal ([ 784049.3600000002; 682967569.2600001; 100.0; -0.5; 12.05; -0.004; nan; infinity ] |> List.map Format.editable)
+                [ "784049.36"; "682967569.26"; "100"; "-0.5"; "12.05"; "0"; ""; "" ] "editable: whole cents, only the digits it needs"
             Expect.equal (Format.amount 100.0) "100.00" "three digits need no comma"
             Expect.equal (Format.amount 1000.0) "1,000.00" "four digits"
             Expect.equal (Format.amount 12345678901.23) "12,345,678,901.23" "billions"
