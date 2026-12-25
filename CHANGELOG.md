@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- 2026-12-25: the functions of `List`, `Array` and `Seq` that no program could call: by index (`insertAt`, `removeAt`, `updateAt`, `insertManyAt`, `removeManyAt`), from the back, `scan`, `map3`, `permute`, `transpose`, `mapFoldBack` and the rest (`Collections/Seq.fs` is new; they need the compiler of the same date).
 - 2026-12-25: `FSharp.Wasm.Registers`: registers as data (columns, links, codes, typed values, derived columns, pivots), from the school application, generic over its union of registers and its compartments.
 - 2026-12-25: **`FSharp.Wasm.Qr`**: QR codes (byte mode, all versions and levels), under .NET and as WebAssembly GC.
 - 2026-12-25: **documents and their review**: `FSharp.Wasm.Markdown` (parser with source positions), `FSharp.Wasm.Review` (comments anchored to lines of a `Graph` document, export for a model of language

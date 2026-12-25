@@ -33,6 +33,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Collections/List.fs"                         Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/Array.fs"                        Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/Seq2.fs"                         Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
+    <Compile Include="$(MSBuildThisFileDirectory)Collections/Seq.fs"                          Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/System.Collections.Generic.fs"   Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/System.StringComparer.fs"        Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/ListHelpers.fs"                  Condition="$(FSharpWasmCoreOnly.Contains('Lists'))" />

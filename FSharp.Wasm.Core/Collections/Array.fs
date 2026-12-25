@@ -57,3 +57,31 @@ let scanBack (f: 'a -> 's -> 's) (xs: 'a[]) (state: 's) : 's[] =
     for i in xs.Length - 1 .. -1 .. 0 do
         result.[i] <- f xs.[i] result.[i + 1]
     result
+
+let private outside () : 'a = invalidArg "index" "index must be within bounds of the array"
+
+let insertManyAt (index: int) (values: seq<'a>) (xs: 'a[]) : 'a[] =
+    if index < 0 || index > xs.Length then outside ()
+    else Array.concat [ Array.sub xs 0 index; Array.ofSeq values; Array.sub xs index (xs.Length - index) ]
+
+let removeManyAt (index: int) (count: int) (xs: 'a[]) : 'a[] =
+    if index < 0 || index > xs.Length - count then outside ()
+    else Array.init (xs.Length - count) (fun (i: int) -> if i < index then xs.[i] else xs.[i + count])
+
+let map3 (f: 'a -> 'b -> 'c -> 'd) (xs: 'a[]) (ys: 'b[]) (zs: 'c[]) : 'd[] =
+    if xs.Length <> ys.Length || xs.Length <> zs.Length then different "array3"
+    else Array.init xs.Length (fun (i: int) -> f xs.[i] ys.[i] zs.[i])
+
+let permute (indexMap: int -> int) (xs: 'a[]) : 'a[] = List.toArray (List.permute indexMap (List.ofArray xs))
+
+let singleton (x: 'a) : 'a[] = Array.create 1 x
+
+/// `Array.transpose`: the columns of the rows, which must have one length.
+let transpose (rows: seq<'a[]>) : 'a[][] =
+    let source : 'a[][] = Array.ofSeq rows
+    if source.Length = 0 then [||]
+    else
+        let width = source.[0].Length
+        for row in source do
+            if row.Length <> width then different "arrays"
+        Array.init width (fun (i: int) -> Array.init source.Length (fun (j: int) -> source.[j].[i]))
