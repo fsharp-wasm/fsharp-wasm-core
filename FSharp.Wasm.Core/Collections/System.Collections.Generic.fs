@@ -40,14 +40,14 @@ type Stack<'T>(initial: seq<'T>) =
         count <- count + 1
 
     member _.Pop() : 'T =
-        if count = 0 then failwith "Stack empty."
+        if count = 0 then invalidOp "Stack empty."
         count <- count - 1
         let item = items.[count]
         items.[count] <- Unchecked.defaultof<'T>     // do not keep a popped reference alive
         item
 
     member _.Peek() : 'T =
-        if count = 0 then failwith "Stack empty."
+        if count = 0 then invalidOp "Stack empty."
         items.[count - 1]
 
     /// The BCL's non-throwing pair: false (and `result` untouched) when the stack is empty.
@@ -112,7 +112,7 @@ type Queue<'T>() =
         count <- count + 1
 
     member _.Dequeue() : 'T =
-        if count = 0 then failwith "Queue empty."
+        if count = 0 then invalidOp "Queue empty."
         let item = items.[head]
         items.[head] <- Unchecked.defaultof<'T>
         head <- (head + 1) % items.Length
@@ -120,7 +120,7 @@ type Queue<'T>() =
         item
 
     member _.Peek() : 'T =
-        if count = 0 then failwith "Queue empty."
+        if count = 0 then invalidOp "Queue empty."
         items.[head]
 
     member _.Clear() : unit =
@@ -235,7 +235,7 @@ type Dictionary<'K, 'V>(?items: seq<KeyValuePair<'K, 'V>>, ?comparer: IEqualityC
     let insert (key: 'K) (value: 'V) (overwrite: bool) (throwOnDuplicate: bool) : bool =
         let existing = find key
         if existing >= 0 then
-            if throwOnDuplicate then failwith "An item with the same key has already been added."
+            if throwOnDuplicate then invalidArg "key" "An item with the same key has already been added."
             if overwrite then values.[existing] <- value
             false
         else

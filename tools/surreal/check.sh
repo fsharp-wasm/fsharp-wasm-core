@@ -6,7 +6,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 [ -d node_modules/surrealdb ] || npm install --no-audit --no-fund
 PORT="${PORT:-8123}"
-node shim.mjs "$PORT" > shim.log 2>&1 &
+SURREAL_TOKEN=check-token node shim.mjs "$PORT" > shim.log 2>&1 &
 SHIM=$!
 trap 'kill $SHIM 2>/dev/null || true' EXIT
 for _ in $(seq 1 50); do grep -q "surreal shim on" shim.log 2>/dev/null && break; sleep 0.2; done

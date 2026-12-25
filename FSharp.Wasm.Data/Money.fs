@@ -70,10 +70,11 @@ module Money =
     let compare (a: Money) (b: Money) : Result<int, string> =
         sameCurrency a b |> Result.map (fun () -> if a.Minor < b.Minor then -1 elif a.Minor > b.Minor then 1 else 0)
 
-    /// `n / d` for a divisor above zero, rounded as asked.
-    let private roundedDiv (rounding: Rounding) (n: int64) (d: int64) : int64 =
+    /// `whole + n / d` for a divisor above zero, rounded as asked: which neighbour is the even one is a matter of the whole result.
+    let private roundedDiv (rounding: Rounding) (whole: int64) (n: int64) (d: int64) : int64 =
         let q = n / d
         let r = n % d
+        whole +
         if r = 0L then q
         else
             let away = if n < 0L then q - 1L else q + 1L
@@ -82,13 +83,13 @@ module Money =
             | Rounding.Down -> q
             | Rounding.Up -> away
             | Rounding.HalfUp -> if twice >= d then away else q
-            | Rounding.HalfEven -> if twice > d then away elif twice < d then q elif q % 2L = 0L then q else away
+            | Rounding.HalfEven -> if twice > d then away elif twice < d then q elif (whole + q) % 2L = 0L then q else away
 
     /// The share `num / den` of an amount, rounded as asked.  Both are meant to be below 2^31: the product of the remainder and `num` has to fit.
     let scale (rounding: Rounding) (num: int64) (den: int64) (m: Money) : Money =
         let q = m.Minor / den
         let r = m.Minor % den
-        { m with Minor = q * num + roundedDiv rounding (r * num) den }
+        { m with Minor = roundedDiv rounding (q * num) (r * num) den }
 
     /// A share in basis points (hundredths of a percent): 825 is 8.25 %, as a tax or a discount is written.
     let percent (basisPoints: int) (rounding: Rounding) (m: Money) : Money = scale rounding (int64 basisPoints) 10000L m

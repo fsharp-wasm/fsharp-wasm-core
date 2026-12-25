@@ -27,24 +27,10 @@ module Surreal =
     /// One request: the method, the URL, the headers, the body, and the answer (the status and the body of the response) or why there was none.
     type Http = string -> string -> (string * string) list -> string -> (Result<int * string, string> -> unit) -> unit
 
-    let private base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
     /// Base64 of ASCII text (the credentials of a basic authentication); `None` when there is a character that is not ASCII.
     let base64 (text: string) : string option =
         if text |> Seq.exists (fun c -> int c > 127) then None
-        else
-            let bytes = text |> Seq.map int |> Array.ofSeq
-            let sb = System.Text.StringBuilder()
-            let mutable i = 0
-            while i < bytes.Length do
-                let b0 = bytes.[i]
-                let b1 = if i + 1 < bytes.Length then bytes.[i + 1] else 0
-                let b2 = if i + 2 < bytes.Length then bytes.[i + 2] else 0
-                sb.Append(base64Chars.[b0 >>> 2]).Append(base64Chars.[((b0 &&& 3) <<< 4) ||| (b1 >>> 4)]) |> ignore
-                sb.Append(if i + 1 < bytes.Length then string base64Chars.[((b1 &&& 15) <<< 2) ||| (b2 >>> 6)] else "=") |> ignore
-                sb.Append(if i + 2 < bytes.Length then string base64Chars.[b2 &&& 63] else "=") |> ignore
-                i <- i + 3
-            Some(sb.ToString())
+        else Some(Base64.encode (text |> Seq.map byte |> Array.ofSeq))
 
     let private validTable (t: string) : bool =
         t <> "" && not (System.Char.IsDigit t.[0]) && t |> Seq.forall (fun c -> System.Char.IsLetterOrDigit c || c = '_')
@@ -91,11 +77,17 @@ module Surreal =
             let why = [ "description"; "information"; "details"; "message" ] |> List.tryPick (fun f -> Json.field f other |> Json.asString)
             Error("the server answered " + string status + (match why with Some w -> ": " + w | None -> ""))
 
+    /// One request: the table is defined first (`IF NOT EXISTS`), because SurrealDB 3 answers a `SELECT` from a table that has never been written to with an error and not with no rows, and a
+    /// database that is new is where every application starts.  The answer of the definition is not the caller's: the results are those of `sql`.
     let private run (c: Config) (http: Http) (sql: string) (k: Result<Json list list, string> -> unit) : unit =
-        http "POST" (c.Url.TrimEnd('/') + "/sql") (headers c) sql (fun r ->
+        http "POST" (c.Url.TrimEnd('/') + "/sql") (headers c) ("DEFINE TABLE IF NOT EXISTS " + c.Table + "; " + sql) (fun r ->
             match r with
             | Error e -> k (Error("the server cannot be reached: " + e))
-            | Ok(status, body) -> k (results status body))
+            | Ok(status, body) ->
+                match results status body with
+                | Ok(_ :: rest) -> k (Ok rest)
+                | Ok [] -> k (Error "the server answered with no results")
+                | Error e -> k (Error e))
 
     /// The store of the documents of one table of one database of one server.
     let store (config: Config) (http: Http) : Store =

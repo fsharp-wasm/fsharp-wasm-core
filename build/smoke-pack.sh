@@ -24,6 +24,8 @@ cat > Smoke.fsproj <<XML
     <PackageReference Include="FSharp.Wasm.Live" Version="$VERSION" />
     <PackageReference Include="FSharp.Wasm.Interop" Version="$VERSION" />
     <PackageReference Include="FSharp.Wasm.Actors" Version="$VERSION" />
+    <PackageReference Include="FSharp.Wasm.Store" Version="$VERSION" />
+    <PackageReference Include="FSharp.Wasm.Persist" Version="$VERSION" />
   </ItemGroup>
 </Project>
 XML
@@ -33,6 +35,8 @@ match Json.parse "{\"a\":[1,2,3]}" with
 | Ok v -> printfn "%s" (Json.stringify v)
 | Error e -> eprintfn "%s" e; exit 1
 printfn "%s" (System.Reflection.Assembly.Load("FSharp.Wasm.Live").GetName().Version.ToString())
+// the packages of the persistence layers restore and load too (they were not in the pack at all until 2026-12-25)
+for name in [ "FSharp.Wasm.Store"; "FSharp.Wasm.Persist" ] do System.Reflection.Assembly.Load(name) |> ignore
 FS
 dotnet run -c Release --nologo -v q
 # the base library gives a program its sources by a props file that NuGet imports (buildTransitive/: also for a program that only has it through another package),

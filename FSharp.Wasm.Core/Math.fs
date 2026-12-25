@@ -25,8 +25,9 @@ type Math private () =
     static member Sign(value: int16)   : int = if value > 0s then 1 elif value < 0s then -1 else 0
     static member Sign(value: int)     : int = if value > 0  then 1 elif value < 0  then -1 else 0
     static member Sign(value: int64)   : int = if value > 0L then 1 elif value < 0L then -1 else 0
-    static member Sign(value: float32) : int = if value > 0.0f then 1 elif value < 0.0f then -1 else 0
-    static member Sign(value: float)   : int = if value > 0.0  then 1 elif value < 0.0  then -1 else 0
+    static member Sign(value: float32) : int = if value > 0.0f then 1 elif value < 0.0f then -1 elif value = value then 0 else failwith Math.NotANumber
+    static member Sign(value: float)   : int = if value > 0.0  then 1 elif value < 0.0  then -1 elif value = value then 0 else failwith Math.NotANumber
+    static member private NotANumber = "Function does not accept floating point Not-a-Number values."
 
     // Min
     static member Min(x: int8,    y: int8)    = if x < y then x else y
@@ -52,11 +53,12 @@ type Math private () =
     static member Max(x: float32, y: float32) = if x > y then x else y
     static member Max(x: float,   y: float)   = if x > y then x else y
 
-    // Clamp
-    static member Clamp(value: int,     min: int,     max: int)     = if value < min then min elif value > max then max else value
-    static member Clamp(value: int64,   min: int64,   max: int64)   = if value < min then min elif value > max then max else value
-    static member Clamp(value: float32, min: float32, max: float32) = if value < min then min elif value > max then max else value
-    static member Clamp(value: float,   min: float,   max: float)   = if value < min then min elif value > max then max else value
+    // Clamp: an empty range is an ArgumentException, as on .NET
+    static member private EmptyRange = "'min' cannot be greater than 'max'."
+    static member Clamp(value: int,     min: int,     max: int)     = if min > max then invalidArg "min" Math.EmptyRange elif value < min then min elif value > max then max else value
+    static member Clamp(value: int64,   min: int64,   max: int64)   = if min > max then invalidArg "min" Math.EmptyRange elif value < min then min elif value > max then max else value
+    static member Clamp(value: float32, min: float32, max: float32) = if min > max then invalidArg "min" Math.EmptyRange elif value < min then min elif value > max then max else value
+    static member Clamp(value: float,   min: float,   max: float)   = if min > max then invalidArg "min" Math.EmptyRange elif value < min then min elif value > max then max else value
 
     // Rounding — delegate to the host runtime (or Wasm f64.floor / f64.ceil / f64.trunc / f64.nearest)
     static member Floor(value: float)    : float   = floor value

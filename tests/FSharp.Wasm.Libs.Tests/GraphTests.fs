@@ -379,6 +379,15 @@ let timeline =
             t.Undo() |> ignore
             t.Undo() |> ignore
             Expect.equal (d.Get(id, "x")) (Text "") "the first word"
+        testCase "a document made again from its patches does not give out an id it already has" <| fun () ->
+            let a = Doc(5)
+            let first = a.Edit("make", fun tx -> tx.Set(tx.Create "Thing", "n", Num 1.0))
+            let again = Doc(5)
+            again.Apply first.Patch |> ignore
+            let second = again.Edit("make another", fun tx -> tx.Set(tx.Create "Thing", "n", Num 2.0))
+            Expect.equal again.Nodes.Length 2 "two things, not one written over"
+            Expect.equal [ for id in again.Nodes -> again.Get(id, "n") ] [ Num 1.0; Num 2.0 ] "each with its own value"
+            Expect.equal second.Patch.Actor 5 "the same actor as before"
         testCase "the tape names an undo and a redo by the step they take back or do again" <| fun () ->
             let d = Doc(1)
             let t = Timeline(d)
