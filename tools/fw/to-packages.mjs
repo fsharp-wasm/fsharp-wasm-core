@@ -28,7 +28,9 @@ const skip = new Set(['node_modules', 'obj', 'bin', 'lib', '.git', 'dist']);
 const walk = (dir) => readdirSync(dir).flatMap((n) => skip.has(n) ? [] : statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]);
 const files = walk(root);
 const changed = [];
-const edit = (path, f) => { const before = readFileSync(path, 'utf8'); const after = f(before); if (after !== before) { changed.push(path); if (apply) writeFileSync(path, after); } };
+const pending = new Map();   // what a file will say after the edits: the list of what is left is read from it, so that a dry run tells the same as a run
+const read = (path) => pending.get(path) ?? readFileSync(path, 'utf8');
+const edit = (path, f) => { const before = read(path); const after = f(before); if (after !== before) { changed.push(path); pending.set(path, after); if (apply) writeFileSync(path, after); } };
 
 // 1. project references into a layer become package references
 const layerRef = new RegExp(`<ProjectReference\\s+Include="[^"]*\\blib/(?:${layers.join('|')})/[^"]*?([A-Za-z0-9_.]+)\\.fsproj"[^>]*?/>`, 'g');
@@ -74,7 +76,7 @@ console.log(`${apply ? 'changed' : 'would change'} (${changed.length}):\n${chang
 
 // 5. what is left to do by hand
 const left = walk(root).filter((f) => /\.(sh|yml|yaml|md|mjs|js|json|fsproj|props|targets|html|slnx)$/.test(f) || basename(f) === 'Dockerfile')
-  .flatMap((f) => readFileSync(f, 'utf8').split('\n').map((l, i) => [f, i + 1, l]).filter(([, , l]) => /\blib\/(fsharp-wasm-core|graphics|gui|runtime|wasmecto|GlyphAura)\b|submodules?:|submodule update/.test(l)))
+  .flatMap((f) => read(f).split('\n').map((l, i) => [f, i + 1, l]).filter(([, , l]) => /\blib\/(fsharp-wasm-core|graphics|gui|runtime|wasmecto|GlyphAura)\b|submodules?:|submodule update/.test(l)))
   .filter(([f]) => !/CHANGELOG|docs\/internal/.test(f));
 console.log(`\nstill mentions a layer under lib/ or a submodule (${left.length}; by hand):`);
 for (const [f, n, l] of left.slice(0, 60)) console.log(`  ${relative(root, f)}:${n}: ${l.trim().slice(0, 110)}`);
