@@ -1,7 +1,6 @@
 /// The records of one moment, what they are called and numbered, and their values as a person writes and reads them.
 namespace FSharp.Wasm.Registers
 
-open System
 open FSharp.Wasm.Data
 open FSharp.Wasm.Graph
 
@@ -80,8 +79,7 @@ module Index =
             |> List.fold (fun most r ->
                 let code = Rec.code r
                 if code.StartsWith stem then max most (Numbers.parseInt (code.Substring stem.Length) |> Option.defaultValue 0) else most) 0
-        let n = string (last + 1)
-        stem + (if n.Length < d.Digits then String('0', d.Digits - n.Length) + n else n)
+        stem + (string (last + 1)).PadLeft(d.Digits, '0')
 
 /// Values as a person writes and reads them.
 module Value =
