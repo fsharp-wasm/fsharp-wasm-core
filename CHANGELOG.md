@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- 2026-12-25: `Money.scale` with `Rounding.HalfEven` took the even neighbour of the remainder's share and not of the result: 15/30 of 100001 was 50001, it is 50000.
+
 ### Moved
 - `FSharp.Wasm.Plc` (IEC 61131-3 Structured Text) and `FSharp.Wasm.Telemetry` (tags, ISA-18.2 alarms, historian) with their suites to [fsharp-wasm-scada](https://github.com/fsharp-wasm/fsharp-wasm-scada), 2026-12-04: SCADA and programmable control are one subject and have a repository of their own. Their history up to the move is here (the PLC: 6eb5406). The base library, the supervisor of `FSharp.Wasm.Actors` and the numbers of `FSharp.Wasm.Data` that they build on stay.
 

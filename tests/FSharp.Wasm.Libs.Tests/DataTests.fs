@@ -116,6 +116,7 @@ let money =
             Expect.equal (at Rounding.HalfEven 5L) (0L, 0L) "half even: 0.5 goes to 0"
             Expect.equal ((Money.scale Rounding.HalfEven 15L 10L (usd 1L)).Minor, (Money.scale Rounding.HalfEven 25L 10L (usd 1L)).Minor) (2L, 2L) "1.5 and 2.5 go to 2"
             Expect.equal ((Money.scale Rounding.HalfEven 35L 10L (usd 1L)).Minor, (Money.scale Rounding.HalfEven 35L 10L (usd -1L)).Minor) (4L, -4L) "3.5 goes to 4"
+            Expect.equal ((Money.scale Rounding.HalfEven 15L 30L (usd 100001L)).Minor, (Money.scale Rounding.HalfEven 15L 30L (usd -100001L)).Minor) (50000L, -50000L) "the even one of the whole result, not of the remainder's share"
             Expect.equal (at Rounding.HalfUp 4L, at Rounding.HalfUp 6L) ((0L, 0L), (1L, -1L)) "not a half: the nearest"
             Expect.equal ((Money.scale Rounding.Down 26L 10L (usd 100L)).Minor, (Money.scale Rounding.Up 24L 10L (usd 100L)).Minor) (260L, 240L) "whole results are exact in every mode"
         testCase "a percentage in basis points: tax and discount" <| fun () ->
