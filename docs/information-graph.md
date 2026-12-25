@@ -1,6 +1,6 @@
 # The information graph: one model for documents
 
-Status: **first step built**, 2026-12-25.  Steps 2 to 6 are a proposal.
+Status: **step 1 built, step 2 built in part**, 2026-12-25.  Steps 3 to 6 are a proposal.
 
 ## 1. Why
 
@@ -39,9 +39,11 @@ model, because a calc on the table draws the chart again.  Step 1 has the tree; 
 - `Element`: `Kind` (open, the shared ones named), `Props`, `Kids`, `Origin` (line and column it was read from; no part of its content).
 - `Info.create`, `Info.read`, `Info.update`.  `update` aligns the children of each node (equal ones first, then alike ones of the same kind, in order), finds moved ones, and writes only what differs.
   It answers with `Placed`, the ids beside their origins: `Placed.at line col` turns a place of the source into a node, which is what a comment can hold on to.
-- `Documents.MarkdownElement.read` and `write`.  `read (write (read s))` has the content of `read s` (tested on a corpus of the awkward cases, not proved).
+- `Info.MarkdownElement.read` and `write` (`FSharp.Wasm.Info.Markdown`), and `MarkdownElement.Reader` for a text that is edited.  `read (write (read s))` has the content of `read s` (tested on a corpus of the awkward cases, not proved).
 
-Tests: 11, in `InfoTests.fs`; with them the suites are 457 of 457 under .NET and 452 of 452 as WebAssembly GC.
+All text of an element is in `text` leaves, and an element knows the lines it spans: that is what a view needs.
+
+Tests: in `InfoTests.fs`.
 
 Measured 2026-12-25, .NET 10, medians of 9, a document of 1 920 lines, 4 801 elements:
 
@@ -63,12 +65,19 @@ Measured 2026-12-25, .NET 10, medians of 9, a document of 1 920 lines, 4 801 ele
 - Lossless Word and Excel need what is not understood kept beside what is (a property with the unknown XML); see [office-formats.md](office-formats.md).
 - Run time as WebAssembly GC is not measured.
 
-## 5. Next, each with its consumer
+## 5. Built in part: step 2, the plan editor
 
-`FSharp.Wasm.Info` has no application yet; step 2 is its first.
+- The preview is drawn from elements (`FSharp.Gui.Document`, any document that is `Element`); Markdown is one reader.  Compared with the page it replaced, 2026-12-25: the same pixels (13 screenshots;
+  the only difference is an ellipsis in the comment tree, which is not the preview), and the same time per key stroke at 2 045 lines (8.2 to 9.3 ms before, 8.7 to 9.2 ms after, as WebAssembly GC in
+  Chromium).
+- A comment stays on its passage when the passage is cut and pasted elsewhere.  This is done where comments are anchored (`Review`, on lines), not with node ids: a paragraph that is cut and pasted
+  is new text, and a graph derived from the text gives it new nodes.
+- **Not built:** a comment that holds a node of the graph.  **`Info.create`, `read` and `update` (the graph half) have no application yet** (2026-12-25); their first is a document whose model is the
+  graph and not a text: Word, step 4.
 
-2. **The plan editor**: a comment holds a node (and a place in its text) instead of lines; the preview is drawn from elements.  A comment then stays on its paragraph when the paragraph moves.
-3. **Flow**: blocks and runs with constraints, measured once, drawn on a `Scene` and written as PDF.  It replaces the layout inside `MarkdownPage`.
+## 6. Next, each with its consumer
+
+3. **Flow**: blocks and runs with constraints, measured once, drawn on a `Scene` and written as PDF.  It replaces the layout inside `DocumentPage`.
 4. **Word** read into elements (not by way of Markdown), then written, with the comments of the review.
 5. **Sheets and slides**: XLSX into `Frame.Table` under a node, PPTX into elements placed by the flow.
 6. The newsletter and the widget editor, if their own trees then carry nothing that this one does not.
