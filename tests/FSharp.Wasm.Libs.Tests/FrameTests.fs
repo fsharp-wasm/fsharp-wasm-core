@@ -322,4 +322,67 @@ let table =
             Expect.isTrue (sv |> Array.pairwise |> Array.forall (fun (a, b) -> a >= b)) "sorted down"
     ]
 
-let suites = [ hierarchy; cube; format; table ]
+// a diamond with a tail, a cycle apart from it and a node with nothing
+let private links =
+    [ "a", "b", 1.0; "a", "c", 4.0; "b", "c", 1.0; "b", "d", 5.0; "c", "d", 1.0
+      "x", "y", 1.0; "y", "z", 1.0; "z", "x", 1.0 ]
+
+let private network =
+    testList "Frame.Network" [
+        testCase "names are numbered as they appear, and an edge table is a graph" <| fun () ->
+            let g = Network.make [ "lonely" ] links
+            Expect.equal g.Names [| "lonely"; "a"; "b"; "c"; "d"; "x"; "y"; "z" |] "the given names first, then the ends of the edges"
+            Expect.equal (Network.edges g) 8 "every link"
+            let t = ok (Table.make [ "from", Texts [| "a"; "b" |]; "to", Texts [| "b"; "c" |]; "w", Ints [| 2L; 3L |] ])
+            let gone = Network.ofTable "from" "gone" None t
+            let text = Network.ofTable "from" "to" (Some "from") t
+            match Network.ofTable "from" "to" (Some "w") t with
+            | Ok h -> Expect.equal (h.Names, h.Weights) ([| "a"; "b"; "c" |], [| 2.0; 3.0 |]) "names and weights of the rows"
+            | Error e -> failwith e
+            Expect.isTrue (match gone with Error e -> e.Contains "gone" | Ok _ -> false) "a column that is not there is named"
+            Expect.isTrue (match text with Error e -> e.Contains "numbers" | Ok _ -> false) "a weight is a number"
+        testCase "components, layers, order and cycles" <| fun () ->
+            let g = Network.make [ "lonely" ] links
+            Expect.equal (Network.components g) [| 0; 1; 1; 1; 1; 2; 2; 2 |] "three parts"
+            Expect.equal (Network.layers g) [| 0; 0; 1; 2; 3; 0; 1; 2 |] "the longest way to each node, the edge that closes the cycle aside"
+            Expect.equal (Network.backEdges g |> Array.filter id).Length 1 "one edge closes the one cycle"
+            Expect.isTrue (match Network.topological g with Error _ -> true | Ok _ -> false) "a graph with a cycle has no order"
+            let dag = Network.make [] [ "b", "c", 1.0; "a", "b", 1.0 ]
+            Expect.equal (match Network.topological dag with Ok o -> o |> Array.map (fun v -> dag.Names.[v]) | Error _ -> [||]) [| "a"; "b"; "c" |] "every edge goes forward"
+        testCase "the cheapest way is not the one with the fewest edges" <| fun () ->
+            let g = Network.make [] links
+            let dist, _ = Network.shortest true 0 g
+            Expect.equal (Array.sub dist 0 4) [| 0.0; 1.0; 2.0; 3.0 |] "the distances from a"
+            Expect.equal (Network.path true 0 3 g) (Some [| 0; 1; 2; 3 |]) "a b c d"
+            Expect.equal (Network.path true 3 0 g) None "against the edges there is no way"
+            Expect.equal (Network.path false 3 0 g) (Some [| 3; 2; 1; 0 |]) "with the edges both ways there is"
+            Expect.equal (Network.path true 0 4 g) None "another part is not reached"
+        testCase "ranks: PageRank sums to one, betweenness counts the ways through a node" <| fun () ->
+            let g = Network.make [] links
+            let rank = Network.pageRank 0.85 100 g
+            Expect.isTrue (abs (Array.sum rank - 1.0) < 1.0e-9) "a distribution"
+            Expect.isTrue (rank.[3] > rank.[0]) "what many point to ranks above what nothing points to"
+            let line = Network.make [] [ "a", "b", 1.0; "b", "c", 1.0; "c", "d", 1.0 ]
+            Expect.equal (Network.betweenness false line) [| 0.0; 2.0; 2.0; 0.0 |] "the two in the middle of a line of four"
+            Expect.equal (Network.betweenness true line) [| 0.0; 2.0; 2.0; 0.0 |] "and the same along the edges"
+        testCase "two cliques joined by one edge are two communities" <| fun () ->
+            let clique (names: string list) = [ for i, a in List.indexed names do for b in List.skip (i + 1) names -> a, b, 1.0 ]
+            let g = Network.make [] (clique [ "a"; "b"; "c"; "d" ] @ clique [ "e"; "f"; "g"; "h" ] @ [ "d", "e", 1.0 ])
+            Expect.equal (Network.communities g) [| 0; 0; 0; 0; 1; 1; 1; 1 |] "one community a clique"
+            Expect.equal (Network.communities Network.empty) [||] "nothing has none"
+        testCase "a spanning forest reaches every node once, from the nodes nothing points to" <| fun () ->
+            let g = Network.make [ "lonely" ] links
+            Expect.equal (Network.forest g) [| -1; -1; 1; 1; 2; -1; 5; 6 |] "lonely and a are roots, the cycle starts at its first node"
+            let t = Network.toTable g
+            Expect.equal (t.Count, Table.ints "out" t |> Array.sum) (8, 8L) "a row a node, and every edge leaves one"
+        testCase "the hierarchy of the columns of a table" <| fun () ->
+            let t = ok (Table.make [ "region", Texts [| "South"; "North"; "South"; "South" |]; "city", Texts [| "Rome"; "Oslo"; "Bari"; "Rome" |]; "sales", Ints [| 1L; 2L; 3L; 4L |] ])
+            match Table.hierarchy [ "region"; "city" ] (Some "sales") t with
+            | Ok(h, values) ->
+                Expect.equal (h.Nodes |> Array.map (fun n -> n.Label)) [| ""; "North"; "Oslo"; "South"; "Bari"; "Rome" |] "grouped by region, then city"
+                Expect.equal values [| 2.0; 3.0; 5.0 |] "the sales of every city"
+            | Error e -> failwith e
+            Expect.isTrue (match Table.hierarchy [] None t with Error e -> e.Contains "level" | Ok _ -> false) "no level is no hierarchy"
+    ]
+
+let suites = [ hierarchy; cube; format; table; network ]
