@@ -168,11 +168,14 @@ let exchange =
             | Ok x ->
                 Expect.equal (x.Verdicts |> List.map (fun v -> v.Number, v.Outcome)) [ 3, Answered; 1, Applied; 2, Violated ] "verdicts"
                 Expect.equal x.Unrequested.Length 1 "the change of the kept line was not asked for"
-                r.Revise(x.Splices, x.Answers, [ change ], Ai, 9L)
+                Response.apply r false 9L x
                 Expect.equal (r.TryComment change).Value.Status Done "what was done is marked"
                 Expect.equal (text r) "# Plan\n\nBuild the kernel first.\n\n## Goals\n\n- quick\n- small\n" "applied"
                 Expect.equal ((r.TryComment ask).Value.Replies |> List.map (fun p -> p.Body)) [ "this one,\nreally" ] "answered"
                 Expect.equal (passage r change) "the kernel" "the mark follows"
+                r.Undo() |> ignore
+                Response.apply r true 10L x
+                Expect.equal (text r) "# Plan\n\nBuild the kernel first.\n\n## Goals\n\n- fast\n- small\n" "only what was asked for"
                 r.Undo() |> ignore
                 Expect.equal (text r) plan "one step"
                 Expect.equal ((r.TryComment ask).Value.Replies, passage r keep) ([], "fast") "replies and marks too"
