@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Documents: documents of others (Word, PDF) read as Markdown, their comments and annotations with the passages they stand on.  Plain PDFs are written too
+       (PdfWrite).  Written out over the inflate, ZIP and XML of FSharp.Wasm.Data; runs under .NET and as WasmGC, tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Word (DOCX) and PDF documents as Markdown, with their comments and annotations on the passages they mean. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>docx;pdf;markdown;import</PackageTags>
+    <RootNamespace>FSharp.Wasm.Documents</RootNamespace>
+    <PackageId>FSharp.Wasm.Documents</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Types.fs" />
+    <Compile Include="Markdown.fs" />
+    <Compile Include="Package.fs" />
+    <Compile Include="Inline.fs" />
+    <Compile Include="Docx.fs" />
+    <Compile Include="PdfObjects.fs" />
+    <Compile Include="PdfFonts.fs" />
+    <Compile Include="Pdf.fs" />
+    <Compile Include="PdfWrite.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
+  </ItemGroup>
+</Project>

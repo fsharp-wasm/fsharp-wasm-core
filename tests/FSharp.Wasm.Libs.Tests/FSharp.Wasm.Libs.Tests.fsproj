@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="DataTests.fs" />
+    <Compile Include="SheetTests.fs" />
     <Compile Include="UiTests.fs" />
     <Compile Include="EditTests.fs" />
     <Compile Include="IconsTests.fs" />
@@ -24,8 +25,13 @@
     <Compile Include="ParseTests.fs" />
     <Compile Include="StoreTests.fs" />
     <Compile Include="FileStoreTests.fs" />
+    <Compile Include="MarkdownTests.fs" />
+    <Compile Include="LinesTests.fs" />
+    <Compile Include="ReviewTests.fs" />
+    <Compile Include="DocumentsTests.fs" />
     <Compile Include="ReplicaTests.fs" />
     <Compile Include="ResultsTests.fs" />
+    <Compile Include="PayrollTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>
@@ -36,6 +42,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Live/FSharp.Wasm.Live.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Payroll/FSharp.Wasm.Payroll.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Persist/FSharp.Wasm.Persist.fsproj" />
@@ -43,6 +50,9 @@
     <ProjectReference Include="../../FSharp.Wasm.Store.Files/FSharp.Wasm.Store.Files.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Sim/FSharp.Wasm.Sim.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Documents/FSharp.Wasm.Documents.fsproj" />
     <ProjectReference Include="../../lib/wasmecto/src/Wasmecto.fsproj" />
   </ItemGroup>
 </Project>
