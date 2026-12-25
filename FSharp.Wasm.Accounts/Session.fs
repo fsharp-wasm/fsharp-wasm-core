@@ -34,7 +34,7 @@ type Purpose =
     | ChangePassword
 
 /// A field of a form; with `Options` it is a choice among them.
-type Field =
+type FormField =
     { Key: string
       Label: string
       Secret: bool
@@ -395,11 +395,11 @@ module Session =
     let forced (purpose: Purpose) (s: State<'r, 'c>) : bool =
         purpose = Purpose.ChangePassword && (match s.Me with Some me -> me.Temporary | None -> false)
 
-    let private field (key: string) (label: string) : Field = { Key = key; Label = label; Secret = false; Options = []; Value = "" }
-    let private secret (key: string) (label: string) : Field = { field key label with Secret = true }
+    let private field (key: string) (label: string) : FormField = { Key = key; Label = label; Secret = false; Options = []; Value = "" }
+    let private secret (key: string) (label: string) : FormField = { field key label with Secret = true }
 
     /// What the form of a purpose asks for.  An application may add fields of its own.
-    let fields (p: Policy<'r, 'c>) (purpose: Purpose) (s: State<'r, 'c>) : Field list =
+    let fields (p: Policy<'r, 'c>) (purpose: Purpose) (s: State<'r, 'c>) : FormField list =
         let role (chosen: 'r) = { field "role" "Role" with Options = Policy.roles p |> List.map (Policy.title p); Value = Policy.title p chosen }
         let login = field "login" "Login"
         let password = secret "password" "Password"
