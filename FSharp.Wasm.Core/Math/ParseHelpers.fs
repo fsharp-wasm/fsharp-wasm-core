@@ -81,9 +81,8 @@ let private typeName (unsigned: bool) (bitsize: int) : string =
     | 32 -> if unsigned then "a UInt32" else "an Int32"
     | _ -> if unsigned then "a UInt64" else "an Int64"
 
-/// `wholeValue` for `Parse`: the text that is no number raises `FormatException`, the number the type cannot hold `OverflowException`, null `ArgumentNullException`.
+/// `wholeValue` for `Parse`: the text that is no number raises `FormatException`, the number the type cannot hold `OverflowException`.
 let parseWhole (s: string) (unsigned: bool) (bitsize: int) : int64 =
-    if isNull s then raise (System.ArgumentNullException "s")
     let struct (digits, fits, negative, magnitude) = scan s
     if not digits then raise (System.FormatException (malformed s))
     elif fits && inRange negative magnitude unsigned bitsize then signedBits negative magnitude
@@ -351,8 +350,7 @@ let numberValue (s: string) : float =
                 nearest n (shift + lx.Exponent) dropped
         if lx.Negative then -v else v
 
-/// `numberValue` for `Parse`: the text that is no number raises `FormatException`, null `ArgumentNullException`.
+/// `numberValue` for `Parse`: the text that is no number raises `FormatException`.
 let parseNumber (s: string) : float =
-    if isNull s then raise (System.ArgumentNullException "s")
-    elif isNumber s then numberValue s
+    if isNumber s then numberValue s
     else raise (System.FormatException (malformed s))
