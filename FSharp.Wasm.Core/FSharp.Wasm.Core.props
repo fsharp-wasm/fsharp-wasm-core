@@ -11,12 +11,14 @@
        the BCL types.)  Import it from the ROOT of a dependency graph: the files must precede everything that uses them.
 
        A program that wants only part of the library sets `FSharpWasmCoreOnly` to the groups it needs
-       (Interop;Bcl;Option;Result;Collections;Lists;Math); the default is Collections, which is what programs need to share.
+       (Interop;Bcl;Option;Result;Collections;Lists;Math); the default is all of them: what a program gets from the package is what it gets from a checkout (the project of this
+       library compiles every group), so that a library written against `System.Math` or `Option` builds the same way in both (measured 2026-12-25: with Collections alone a program from
+       packages stopped at `System.Math.get_PI`).
        The exception classes come with Collections too: what a collection raises is then a class a handler can name.
        Bcl is the System.* surface written in F# (Exception types, System.Math, interfaces, Task, runtime helpers). -->
   <PropertyGroup>
     <FSharpWasmCoreDir Condition="'$(FSharpWasmCoreDir)' == ''">$(MSBuildThisFileDirectory)</FSharpWasmCoreDir>
-    <FSharpWasmCoreOnly Condition="'$(FSharpWasmCoreOnly)' == ''">Collections</FSharpWasmCoreOnly>
+    <FSharpWasmCoreOnly Condition="'$(FSharpWasmCoreOnly)' == ''">Interop;Bcl;Option;Result;Collections;Lists;Math</FSharpWasmCoreOnly>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Interop.fs"                                  Condition="$(FSharpWasmCoreOnly.Contains('Interop'))" />
