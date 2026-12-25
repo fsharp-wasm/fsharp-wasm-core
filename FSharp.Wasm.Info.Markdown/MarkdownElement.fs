@@ -70,6 +70,31 @@ let ofNodes (nodes: Node list) : Element = Element.node Kind.Doc [] (List.map bl
 /// The document that a Markdown text is.
 let read (text: string) : Element = ofNodes (Parser.parse text)
 
+/// `ofNodes` for a text that is edited: a block that stands on the same lines, which read the same, keeps the element made for it, so that a key stroke makes the one block it was typed in.
+type Reader() =
+    let mutable source : string[] = [||]
+    let mutable made : (Node * Element)[] = [||]
+
+    let same (lines: string[]) (a: Node) (b: Node) =
+        let mutable equal = a.First = b.First && a.Last = b.Last && b.Last < lines.Length && b.Last < source.Length
+        let mutable i = b.First
+        while equal && i <= b.Last do
+            equal <- lines.[i] = source.[i]
+            i <- i + 1
+        equal
+
+    /// The elements of `nodes`, parsed from `lines`.
+    member _.Read(lines: string[], nodes: Node list) : Element =
+        let next =
+            nodes
+            |> List.mapi (fun i node ->
+                if i < made.Length && same lines (fst made.[i]) node then made.[i]
+                else node, block node)
+            |> Array.ofList
+        source <- lines
+        made <- next
+        Element.node Kind.Doc [] [ for _, element in next -> element ]
+
 // ---- writing ----
 
 /// The marks around a run, the outermost first.

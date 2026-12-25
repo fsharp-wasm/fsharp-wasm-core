@@ -48,6 +48,17 @@ let private same (doc: Doc) (root: int) (markdown: string) =
 
 let graph =
     testList "Info.Graph" [
+        testCase "a reader of an edited text makes what a new one would, and keeps the blocks that read the same" <| fun () ->
+            let reader = MarkdownElement.Reader()
+            let read (lines: string[]) = reader.Read(lines, FSharp.Wasm.Markdown.Parser.parseLines lines)
+            let first = [| "# Plan"; ""; "one"; ""; "- a"; "- b"; ""; "```"; "x"; "```" |]
+            let before = read first
+            let typed = Array.copy first
+            typed.[2] <- "one and two"
+            let after = read typed
+            Expect.isTrue (obj.ReferenceEquals(before.Kids.[0], after.Kids.[0]) && obj.ReferenceEquals(before.Kids.[2], after.Kids.[2])) "kept"
+            for lines in [ typed; Array.append [| "new"; "" |] typed; typed.[2..]; [| "" |]; first ] do
+                Expect.equal (read lines) (MarkdownElement.ofNodes (FSharp.Wasm.Markdown.Parser.parseLines lines)) "as a new one"
         testCase "what is put into a document is read back" <| fun () ->
             let doc, root = loaded plan
             Expect.isTrue (same doc root plan) "the same content"
