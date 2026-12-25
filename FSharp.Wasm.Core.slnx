@@ -2,6 +2,7 @@
   <Project Path="FSharp.Wasm.Interop/FSharp.Wasm.Interop.fsproj" />
   <Project Path="FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
   <Project Path="FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+  <Project Path="FSharp.Wasm.Documents/FSharp.Wasm.Documents.fsproj" />
   <Project Path="FSharp.Wasm.Ui/FSharp.Wasm.Ui.fsproj" />
   <Project Path="FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
   <Project Path="FSharp.Wasm.Frame/FSharp.Wasm.Frame.fsproj" />
@@ -15,6 +16,8 @@
   <Project Path="FSharp.Wasm.Store.Files/FSharp.Wasm.Store.Files.fsproj" />
   <Project Path="FSharp.Wasm.Sim/FSharp.Wasm.Sim.fsproj" />
   <Project Path="FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
+  <Project Path="FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
+  <Project Path="FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
   <Project Path="tests/FSharp.WasmCore.Tests/FSharp.WasmCore.Tests.fsproj" />
   <Project Path="tests/FSharp.Wasm.Libs.Tests/FSharp.Wasm.Libs.Tests.fsproj" />
   <Project Path="tests/FSharp.Wasm.Libs.WasmTests/FSharp.Wasm.Libs.WasmTests.fsproj" />

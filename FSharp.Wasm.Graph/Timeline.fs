@@ -26,8 +26,8 @@ module internal Touched =
 type Timeline(doc: Doc) =
     /// every step in the order it happened, with a chain through the steps of each node: a persistent journal, so that a reader's version of the tape is frozen and costs nothing to take
     let mutable tape : Journal<Entry> = Journal.empty
-    /// the patch that takes a step of this actor back, and the label of the step: what the tape says of an undo and of a redo
-    let undo = Stack<Patch * string>()
+    /// the patch that takes a step of this actor back, the label of the step (what the tape says of an undo and of a redo), and whether `Extend` may still add to it
+    let undo = Stack<Patch * string * bool>()
     let redo = Stack<Patch * string>()
 
     let record (label: string) (remote: bool) (a: Applied) : unit =
@@ -47,9 +47,30 @@ type Timeline(doc: Doc) =
     member _.Do(label: string, build: Tx -> unit) : Applied =
         let a = doc.Edit(label, build)
         record label false a
-        undo.Push((a.Inverse, label))
+        undo.Push((a.Inverse, label, false))
         redo.Clear()
         a
+
+    /// Like `Do`, but one step to undo with the `Extend`s of the same label that came right before (the letters of a word being typed).  The tape still has every one of them.
+    member _.Extend(label: string, build: Tx -> unit) : Applied =
+        let a = doc.Edit(label, build)
+        record label false a
+        let back =
+            if undo.Count > 0 && (let (_, last, isOpen) = undo.Peek() in isOpen && last = label) then
+                let (inverse, _, _) = undo.Pop()
+                { a.Inverse with Ops = a.Inverse.Ops @ inverse.Ops }
+            else a.Inverse
+        undo.Push((back, label, true))
+        redo.Clear()
+        a
+
+    /// The last step is complete: the next `Extend` starts a new one (the caret was put elsewhere).
+    member _.Seal() : unit =
+        if undo.Count > 0 then
+            let (inverse, label, isOpen) = undo.Peek()
+            if isOpen then
+                undo.Pop() |> ignore
+                undo.Push((inverse, label, false))
 
     /// A patch made elsewhere: it is applied and on the tape, and it is not a step of this actor to undo.
     member _.Receive(patch: Patch) : Applied =
@@ -61,7 +82,7 @@ type Timeline(doc: Doc) =
     member _.Undo() : Applied option =
         if undo.Count = 0 then None
         else
-            let (inverse, label) = undo.Pop()
+            let (inverse, label, _) = undo.Pop()
             let a = doc.Apply inverse
             record ("undo " + label) false a
             redo.Push((a.Inverse, label))
@@ -74,5 +95,5 @@ type Timeline(doc: Doc) =
             let (again, label) = redo.Pop()
             let a = doc.Apply again
             record ("redo " + label) false a
-            undo.Push((a.Inverse, label))
+            undo.Push((a.Inverse, label, false))
             Some a

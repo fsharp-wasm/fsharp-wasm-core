@@ -358,6 +358,36 @@ let timeline =
             t.Undo() |> ignore
             Expect.equal (d.Exists id) false "the first step took the node away"
             Expect.isFalse t.CanUndo "nothing more"
+        testCase "what is typed in one go is one step to undo, until it is sealed or another step comes" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Text "")) |> ignore
+            let typed (s: string) = t.Extend("typing", fun tx -> tx.Set(id, "x", Text(Atom.toText (d.Get(id, "x")) + s))) |> ignore
+            typed "a"
+            typed "b"
+            t.Seal()
+            typed "c"
+            typed "d"
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "ab") "the second word"
+            t.Redo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "abcd") "again"
+            typed "e"
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "abcd") "typing after a redo is a step of its own"
+            t.Undo() |> ignore
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Text "") "the first word"
+        testCase "a document made again from its patches does not give out an id it already has" <| fun () ->
+            let a = Doc(5)
+            let first = a.Edit("make", fun tx -> tx.Set(tx.Create "Thing", "n", Num 1.0))
+            let again = Doc(5)
+            again.Apply first.Patch |> ignore
+            let second = again.Edit("make another", fun tx -> tx.Set(tx.Create "Thing", "n", Num 2.0))
+            Expect.equal again.Nodes.Length 2 "two things, not one written over"
+            Expect.equal [ for id in again.Nodes -> again.Get(id, "n") ] [ Num 1.0; Num 2.0 ] "each with its own value"
+            Expect.equal second.Patch.Actor 5 "the same actor as before"
         testCase "the tape names an undo and a redo by the step they take back or do again" <| fun () ->
             let d = Doc(1)
             let t = Timeline(d)
