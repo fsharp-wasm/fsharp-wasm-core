@@ -21,6 +21,11 @@
     <FSharpWasmCoreOnly>Interop;Bcl;Option;Result;Collections;Lists;Math</FSharpWasmCoreOnly>
   </PropertyGroup>
   <Import Project="FSharp.Wasm.Core.props" />
+  <!-- Under .NET the exception classes are the runtime's own: these ones would hide them in every project that references this
+       library, and `with :? System.FormatException` would catch nothing that .NET throws. -->
+  <ItemGroup Condition="'$(FABLE_COMPILER_WASMGC)' != 'True'">
+    <Compile Remove="$(MSBuildThisFileDirectory)Exception.fs" />
+  </ItemGroup>
 
   <!-- The package puts the sources into the program by a props file that NuGet imports (buildTransitive/: into the projects that reference the package and into those that reference a package that depends on it), not by a project of their own under fable/: a project of their own is
        a reference, and the type of the program's `Dictionary` stays the BCL's then. -->
