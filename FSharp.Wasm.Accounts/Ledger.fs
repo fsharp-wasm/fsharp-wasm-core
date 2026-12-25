@@ -1,0 +1,133 @@
+namespace FSharp.Wasm.Accounts
+
+open System
+open FSharp.Wasm.Data
+
+/// The keys and values of a server.  Two requests for one set of records must not run into each other: the host runs one at a time, or repeats one whose write lost.
+type Table =
+    { Get: string -> string option
+      Put: string -> string -> unit }
+
+/// The server: per set of records its accounts, a list of sealed entries that only grows, and the actors it has handed out.
+/// Keys: `s/<code>/users`, `s/<code>/head`, `s/<code>/<n>` ("compartment author blob"), `s/<code>/actors`.
+/// It holds devices to the roles: a person is handed only the kinds of data they read, and only what they write is kept.
+[<RequireQualifiedAccess>]
+module Ledger =
+
+    /// Entries handed out per answer.
+    [<Literal>]
+    let private Page = 50
+
+    /// What one set of records can hold: far above years of use, low enough that a runaway client cannot fill a store without end.
+    [<Literal>]
+    let private MostEntries = 100000
+
+    /// A code names the keys of a set of records: long, and nothing that could leave them.
+    let validCode (code: string) : bool =
+        code.Length >= 16 && code.Length <= 64 && code |> Seq.forall (fun c -> Char.IsLetterOrDigit c || c = '-')
+
+    let private actorFor (table: Table) (key: string) (wanted: int) : int option =
+        let taken =
+            match table.Get key with
+            | Some list -> list.Split(',') |> Array.choose Numbers.parseInt |> Set.ofArray
+            | None -> Set.empty
+        let free =
+            if wanted >= 0 && wanted < Wire.Actors && not (taken.Contains wanted) then Some wanted
+            else Seq.init Wire.Actors id |> Seq.tryFind (fun a -> not (taken.Contains a))
+        free |> Option.map (fun a ->
+            table.Put key (taken.Add a |> Seq.map string |> String.concat ",")
+            a)
+
+    let private readUsers (p: Policy<'r, 'c>) (table: Table) (space: string) : Account<'r> list =
+        match table.Get(space + "users") |> Option.map Json.parse with
+        | Some(Ok(JArr items)) -> items |> List.choose (Account.ofJson p)
+        | _ -> []
+
+    /// The server's word: a change is numbered after what it replaces, and the verifier and keys it leaves empty stay.
+    let private merge (users: Account<'r> list) (changes: Account<'r> list) : Account<'r> list =
+        changes
+        |> List.fold (fun (all: Account<'r> list) change ->
+            match all |> List.tryFind (fun u -> u.Login = change.Login) with
+            | Some old ->
+                let next =
+                    { change with
+                        Version = old.Version
+                        Verifier = (if change.Verifier = "" then old.Verifier else change.Verifier)
+                        Keyring = (if change.Keyring = "" then old.Keyring else change.Keyring) }
+                if next = old then all
+                else all |> List.map (fun u -> if u.Login = change.Login then { next with Version = old.Version + 1 } else u)
+            | None -> all @ [ change ]) users
+
+    /// Who asks, and the accounts as the request leaves them.  A set of records begins with the request that brings its first manager.
+    let private admit (p: Policy<'r, 'c>) (users: Account<'r> list) (login: string) (proof: string) (changes: Account<'r> list) =
+        let proves (a: Account<'r>) = a.Login = login && a.Verifier <> "" && a.Verifier = Account.verifier proof
+        let denied = Error(401, "unknown login or wrong password")
+        let manager = (Policy.title p (Policy.founder p)).ToLowerInvariant()
+        if users.IsEmpty then
+            match changes |> List.tryFind proves with
+            | Some founder when p.Manages founder.Role -> Ok(founder, merge [] changes)
+            | _ -> denied
+        else
+            match users |> List.tryFind proves with
+            | None -> denied
+            | Some me when me.Disabled -> Error(403, "this account is disabled")
+            | Some me ->
+                // whoever does not manage changes their password, and nothing else of any account
+                let allowed =
+                    if p.Manages me.Role then Some changes
+                    elif changes |> List.forall (fun c -> c.Login = login) then
+                        Some(changes |> List.map (fun c -> { me with Verifier = c.Verifier; Keyring = c.Keyring; Temporary = false }))
+                    else None
+                match allowed with
+                | None -> Error(403, "only a " + manager + " changes accounts")
+                | Some changes ->
+                    let next = merge users changes
+                    if next |> List.exists (fun a -> a.Verifier = "" || a.Keyring = "") then Error(400, "an account needs its verifier and its keys")
+                    elif not (next |> List.exists (fun a -> p.Manages a.Role && not a.Disabled)) then Error(409, "a " + p.Noun + " keeps one active " + manager)
+                    else Ok(next |> List.find (fun u -> u.Login = login), next)
+
+    /// What a push does: the answer, or a status and the reason.
+    let exchange (p: Policy<'r, 'c>) (table: Table) (code: string) (login: string) (proof: string) (push: Push<'r, 'c>) : Result<Answer<'r, 'c>, int * string> =
+        let space = "s/" + code + "/"
+        let head = table.Get(space + "head") |> Option.bind Numbers.parseInt |> Option.defaultValue 0
+        let users = readUsers p table space
+        match admit p users login proof push.Accounts with
+        | Error e -> Error e
+        | Ok _ when push.Since < 0 || push.Since > head -> Error(409, "the " + p.Noun + " does not have that many entries")
+        | Ok _ when push.Entries |> List.exists (fun e -> e.Blob.Length > Wire.LongestEntry) -> Error(413, "entry too long")
+        | Ok _ when head + push.Entries.Length > MostEntries -> Error(507, "the " + p.Noun + " is full")
+        | Ok(me, next) ->
+            if next <> users then table.Put (space + "users") (Json.stringify (JArr(List.map (Account.json p) next)))
+            let until = min head (push.Since + Page)
+            let entries =
+                [ for n in push.Since .. until - 1 do
+                    match (table.Get(space + string n) |> Option.defaultValue "").Split(' ') with
+                    | [| compartment; author; blob |] ->
+                        match Policy.compartmentOfKey p compartment with
+                        | Some c when p.Grant me.Role c <> Right.Hidden -> yield { Author = author; Compartment = c; Blob = blob }
+                        | _ -> ()
+                    | _ -> () ]
+            let more = until < head
+            let actor = push.Join |> Option.bind (actorFor table (space + "actors"))
+            // entries are kept once the device has seen everything before them
+            let kept = if more then [] else push.Entries |> List.filter (fun e -> p.Grant me.Role e.Compartment = Right.Write && e.Blob.IndexOf ' ' < 0)
+            kept |> List.iteri (fun i e -> table.Put (space + string (head + i)) (Policy.compartment p e.Compartment + " " + login + " " + e.Blob))
+            if not kept.IsEmpty then table.Put (space + "head") (string (head + kept.Length))
+            Ok
+                { Next = (if more then until else head + kept.Length)
+                  Entries = entries
+                  Accepted = not more
+                  Refused = (if more then 0 else push.Entries.Length - kept.Length)
+                  More = more
+                  Actor = actor
+                  Accounts = next |> List.map (fun u -> if u.Login = login then u else Account.shown u) }
+
+    /// A `POST` to `Wire.Path`, for whatever server: the headers by name and the body in, the status and the JSON of the answer out.
+    let handle (p: Policy<'r, 'c>) (table: Table) (header: string -> string option) (body: string) : int * string =
+        let refuse (status: int) (why: string) = status, Json.stringify (JObj [ "error", JStr why ])
+        match header Wire.CodeHeader, header Wire.UserHeader, header Wire.ProofHeader, Wire.readPush p body with
+        | Some code, Some login, Some proof, Some push when validCode code && Account.validLogin login ->
+            match exchange p table code login proof push with
+            | Ok a -> 200, Wire.answerText p a
+            | Error(status, why) -> refuse status why
+        | _ -> refuse 400 ("a " + p.Noun + " code, a login, a proof and a push are needed")

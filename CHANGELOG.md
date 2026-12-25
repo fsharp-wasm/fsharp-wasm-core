@@ -17,6 +17,7 @@ All notable changes to this project are documented here.
 - `FSharp.Wasm.Actors`: the results of a pool are a `Map<int,'Result>` again (were a list of pairs): the compiler compiles a Map as a record field now. `Pool.Results` changes its type.
 
 ### Added
+- 2026-12-25: `FSharp.Wasm.Accounts`: accounts, roles and end-to-end sealed offline sync, lifted out of `fsharp-wasm-teach`. An application brings a `Policy`; `Session` is the client as a state with an outbox, `Driver` carries out its effects over ports, `Ledger` is the server over a get and a put. 439 tests pass as WebAssembly GC, 444 under .NET.
 - 2026-12-25: `FSharp.Wasm.Payroll`: the pay of a month from dated rules that are data (shares with a ceiling, progressive bands, employee and employer parts, proration, remittances) and the rules of Zambia with their sources. First user: fsharp-wasm-teach.
 - `FSharp.Wasm.Documents`: `Docx.read` and `Pdf.read : byte[] -> Result<Document,string>`; a remark says what it asks for (`Wish`). In `FSharp.Wasm.Data`: `Inflate`, `Zip`, `Xml`, `Dates.days` and `Dates.parse` (2026-12-24).
 - `FSharp.Wasm.Data.Csv` (`Csv.fs`): CSV as RFC 4180 writes it: `parse`, `parseWith` (a semicolon, a tab for TSV), `write`, `writeWith`; fields in quotes with doubled quotes and line breaks inside, any of CRLF, LF and CR, a byte order mark ignored, and an `Error` that names line and column for what is not CSV.
