@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Api: a JSON API as F# values.  A codec is a type of F# as JSON, written, read and described by one definition; an endpoint is the contract a server and its
+       clients share.  Runs under .NET and as WasmGC on a server, on the edge and in a browser; tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>A JSON API as F# values: codecs that write, read and describe a type from one definition, endpoints that server and client share, OpenAPI 3.1 and model tools from the same contracts. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>json;api;rest;openapi;mcp;codec</PackageTags>
+    <RootNamespace>FSharp.Wasm.Api</RootNamespace>
+    <PackageId>FSharp.Wasm.Api</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Persist/FSharp.Wasm.Persist.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Codec.fs" />
+    <Compile Include="Route.fs" />
+    <Compile Include="Endpoint.fs" />
+    <Compile Include="Api.fs" />
+    <Compile Include="Client.fs" />
+    <Compile Include="Describe.fs" />
+  </ItemGroup>
+</Project>

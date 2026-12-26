@@ -72,6 +72,8 @@ What is not decided: whether the stamp stays a Lamport clock (`clock * 1024 + ac
 the people who stayed online win over later ones, which a hybrid clock does not); whether `Doc` on `Persist` is fast enough for accounting (a benchmark before and after decides it, not an assumption), and how far a sequence CRDT list (`Insert` after an item) and GGBP's
 index-based `ListMutation` can be mapped one to the other (the schema map needs a test with random patches both ways, as the GGBP codec has).
 
+JSON (2026-12-26): `Data.Json` is the wire, `Persist.JsonTree` a held value of open shape, `Graph.Doc` stays the model of point 1; a typed contract over HTTP is `FSharp.Wasm.Api` ([api.md](api.md)).
+
 ### What Ghost has, and what stays (the union, nothing lost)
 
 Inventory of the backend's `Ghost` and `Protocol` (read from the code, 2026-12-18) against `Graph`, as `consolidation.md` asks for (step 1). A feature that only one side has is carried over; no innovation

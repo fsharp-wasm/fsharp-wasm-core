@@ -31,6 +31,7 @@
     <Compile Include="../FSharp.Wasm.Libs.Tests/DocumentsTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ReplicaTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ResultsTests.fs" />
+    <Compile Include="../FSharp.Wasm.Libs.Tests/ApiTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/PayrollTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/RegistersTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/AccountsTests.fs" />
@@ -53,6 +54,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Persist/FSharp.Wasm.Persist.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Api/FSharp.Wasm.Api.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Store/FSharp.Wasm.Store.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Sim/FSharp.Wasm.Sim.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
