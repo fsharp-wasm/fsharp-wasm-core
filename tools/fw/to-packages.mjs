@@ -23,7 +23,7 @@ const version = option('--version') ?? '0.2.0-preview';
 const root = args[0] ?? '.';
 
 
-const layers = ['fsharp-wasm-core', 'graphics', 'gui', 'runtime', 'wasmecto', 'GlyphAura'];
+const layers = ['fsharp-wasm-core', 'graphics', 'gui', 'runtime', 'backend', 'wasmecto', 'GlyphAura'];
 const skip = new Set(['node_modules', 'obj', 'bin', 'lib', '.git', 'dist']);
 const walk = (dir) => readdirSync(dir).flatMap((n) => skip.has(n) ? [] : statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]);
 const files = walk(root);
@@ -178,7 +178,7 @@ console.log(`${apply ? 'changed' : 'would change'} (${changed.length}):\n${chang
 
 // 5. what is left to do by hand
 const left = walk(root).filter((f) => /\.(sh|yml|yaml|md|mjs|js|json|fsproj|props|targets|html|slnx)$/.test(f) || basename(f) === 'Dockerfile')
-  .flatMap((f) => read(f).split('\n').map((l, i) => [f, i + 1, l]).filter(([, , l]) => /\blib\/(fsharp-wasm-core|graphics|gui|runtime|wasmecto|GlyphAura)\b|submodules?:|submodule update/.test(l)))
+  .flatMap((f) => read(f).split('\n').map((l, i) => [f, i + 1, l]).filter(([, , l]) => /\blib\/(fsharp-wasm-core|graphics|gui|runtime|backend|wasmecto|GlyphAura)\b|submodules?:|submodule update/.test(l)))
   .filter(([f]) => !/CHANGELOG|docs\/internal/.test(f));
 console.log(`\nstill mentions a layer under lib/ or a submodule (${left.length}; by hand):`);
 for (const [f, n, l] of left.slice(0, 60)) console.log(`  ${relative(root, f)}:${n}: ${l.trim().slice(0, 110)}`);

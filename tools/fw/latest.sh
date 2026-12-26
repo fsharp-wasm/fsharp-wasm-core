@@ -9,7 +9,7 @@
 #
 #   eval "$(bash <fsharp-wasm-core>/tools/fw/latest.sh --export)"      # in a shell; then build and test as usual
 #   bash <fsharp-wasm-core>/tools/fw/latest.sh --fetch >> "$GITHUB_ENV"  # in a CI job: NAME=value lines for the steps after it, the layers cloned (develop) where they are not beside
-#   bash <fsharp-wasm-core>/tools/fw/latest.sh link                    # after `npm install`: the glue of the runtime checkout in place of the npm package
+#   bash <fsharp-wasm-core>/tools/fw/latest.sh link                    # after `npm install`: the npm package of the runtime, assembled from its checkout
 #
 # FW_BESIDE names the folder with the checkouts (default: the folder this repository is in); the repository you stand in is not packed.
 set -euo pipefail
@@ -28,11 +28,12 @@ case $mode in
   link)
     [[ -d "$RUNTIME/runtime" ]] || { echo "no checkout of fsharp-wasm-runtime at $RUNTIME: the npm package stays" >&2; exit 0; }
     [[ -f package.json ]] || { echo "no package.json here" >&2; exit 0; }
-    mkdir -p node_modules/@fsharp-wasm && ln -sfn "$RUNTIME" node_modules/@fsharp-wasm/runtime
-    echo "node_modules/@fsharp-wasm/runtime -> $RUNTIME" >&2 ;;
+    # the package as a release would put it together (the glue, testing/, tools/), from the checkout: a link to the repository would not have that layout
+    rm -rf node_modules/@fsharp-wasm/runtime && bash "$RUNTIME/tools/npm-package/assemble.sh" node_modules/@fsharp-wasm/runtime
+    echo "node_modules/@fsharp-wasm/runtime: assembled from $RUNTIME" >&2 ;;
   env)
     if $fetch; then   # the layers that are not beside: their develop, shallow (a contributor who cloned one repository, and CI)
-      for repo in fsharp-wasm-core fsharp-glyph-aura fsharp-wasm-graphics fsharp-wasm-gui fsharp-wasm-runtime fsharp-wasmecto; do
+      for repo in fsharp-wasm-core fsharp-glyph-aura fsharp-wasm-graphics fsharp-wasm-gui fsharp-wasm-runtime fsharp-wasm-backend fsharp-wasmecto; do
         [[ -d "$BESIDE/$repo" || "$SELF" -ef "$BESIDE/$repo" || "$(basename "$SELF")" == "$repo" ]] && continue
         git clone -q --depth 1 --branch "${FW_BRANCH:-develop}" "${FW_GIT_BASE:-https://github.com/fsharp-wasm}/$repo" "$BESIDE/$repo" >&2
       done

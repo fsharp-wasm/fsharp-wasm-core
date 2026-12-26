@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+- 2026-12-26: `tools/fw`: the backend is a layer of `feed.sh`, `latest.sh` and `to-packages.mjs` (its portable server libraries are packages); `latest.sh link` assembles the runtime's npm package from its
+  checkout; `site.mjs` moved to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).
+
 ### Added
 - 2026-12-25: the functions of `List`, `Array` and `Seq` that no program could call: by index (`insertAt`, `removeAt`, `updateAt`, `insertManyAt`, `removeManyAt`), from the back, `scan`, `map3`, `permute`, `transpose`, `mapFoldBack` and the rest (`Collections/Seq.fs` is new; they need the compiler of the same date).
 - 2026-12-25: `FSharp.Wasm.Registers`: registers as data (columns, links, codes, typed values, derived columns, pivots), from the school application, generic over its union of registers and its compartments.
