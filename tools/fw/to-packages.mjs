@@ -123,9 +123,9 @@ if (wrapperOf(bt)) edit(bt, (s) => {
   return testScript(what, suites);
 });
 if (wrapperOf(be)) { changed.push(be); if (apply) execFileSync('git', ['-C', root, 'rm', '-f', '-q', 'build/env.sh']); }
-for (const p of files.filter((f) => /\/build\/[^/]+\.sh$/.test(f) && f !== be)) edit(p, (s) => s.replace(/^source "\$ROOT\/build\/env\.sh"\n/m, ''));
+for (const p of files.filter((f) => /(^|\/)build\/[^/]+\.sh$/.test(f) && f !== be)) edit(p, (s) => s.replace(/^source "\$ROOT\/build\/env\.sh"\n/m, ''));
 // the compiler selection of a build script (FSHARP_WASM_BIN, FSHARP_WASM_DIR) becomes the tool
-for (const p of files.filter((f) => /\/build\/build\.sh$/.test(f))) edit(p, (s) => s
+for (const p of files.filter((f) => /(^|\/)build\/build\.sh$/.test(f))) edit(p, (s) => s
   .replace(/# The compiler is not part of this repository; first hit wins:[\s\S]*?\n# `wasm-tools` must be on the PATH\./, '# The compiler is the .NET tool of .config/dotnet-tools.json (FSharp.Wasm.Cli, command `fsharp-wasm`), restored here; `wasm-tools` must be on the PATH.')
   .replace(/if \[\[ -n "\$\{FSHARP_WASM_BIN:-\}" \]\]; then[\s\S]*?\nfi\n/, 'cd "$ROOT"\ndotnet tool restore > /dev/null\n${FW_WASM:-dotnet fsharp-wasm} "$PROJECT" --outDir "$OUT" --noCache\n'));
 for (const p of files.filter((f) => f.endsWith('.fsproj'))) edit(p, (s) => s.replace(/^[ \t]*<!--[^\n]*checkout of the core[^\n]*-->\n(?=[ \t]*<FSharp(?:WasmCore|Graphics|Gui|Runtime)Root\b)/gm, '').replace(/^[ \t]*<(FSHARP_WASM_CORE_DIR|FSharp(?:WasmCore|Graphics|Gui|Runtime)Root)\b[^\n]*<\/\1>\n/gm, ''));
