@@ -26,10 +26,11 @@ emit() { if $export; then printf 'export %s=%q\n' "$1" "$2"; else printf '%s=%s\
 
 case $mode in
   link)
-    [[ -d "$RUNTIME/runtime" ]] || { echo "no checkout of fsharp-wasm-runtime at $RUNTIME: the npm package stays" >&2; exit 0; }
+    [[ -f "$RUNTIME/tools/npm-package/assemble.sh" ]] || { echo "no checkout of fsharp-wasm-runtime at $RUNTIME: the npm package stays" >&2; exit 0; }
     [[ -f package.json ]] || { echo "no package.json here" >&2; exit 0; }
-    mkdir -p node_modules/@fsharp-wasm && ln -sfn "$RUNTIME" node_modules/@fsharp-wasm/runtime
-    echo "node_modules/@fsharp-wasm/runtime -> $RUNTIME" >&2 ;;
+    # the package made of the checkout, not a link to it: ./testing and ./pwa sit elsewhere there.  Run it again after a change of the runtime.
+    bash "$RUNTIME/tools/npm-package/assemble.sh" node_modules/@fsharp-wasm/runtime
+    echo "node_modules/@fsharp-wasm/runtime: made of $RUNTIME" >&2 ;;
   env)
     if $fetch; then   # the layers that are not beside: their develop, shallow (a contributor who cloned one repository, and CI)
       for repo in fsharp-wasm-core fsharp-glyph-aura fsharp-wasm-graphics fsharp-wasm-gui fsharp-wasm-runtime fsharp-wasmecto; do
