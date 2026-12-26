@@ -5,10 +5,11 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Changed
-- 2026-12-26: `tools/fw`: the backend is a layer of `feed.sh`, `latest.sh` and `to-packages.mjs` (its portable server libraries are packages); `latest.sh link` assembles the runtime's npm package from its
-  checkout; `site.mjs` moved to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).
+- 2026-12-26: `tools/fw`: `feed.sh` and `latest.sh` pack the backend too (its portable server libraries are packable; `to-packages.mjs` leaves the submodule until they are released); `site.mjs` moved
+  to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).
 
 ### Added
+- 2026-12-26: `FSharp.Wasm.Accounts`: guessing a password is slowed (ten different wrong ones shut the account for 15 minutes, answered 429).  Breaking: `Ledger.Table` has a clock, `Now`.
 - 2026-12-25: the functions of `List`, `Array` and `Seq` that no program could call: by index (`insertAt`, `removeAt`, `updateAt`, `insertManyAt`, `removeManyAt`), from the back, `scan`, `map3`, `permute`, `transpose`, `mapFoldBack` and the rest (`Collections/Seq.fs` is new; they need the compiler of the same date).
 - 2026-12-25: `FSharp.Wasm.Registers`: registers as data (columns, links, codes, typed values, derived columns, pivots), from the school application, generic over its union of registers and its compartments.
 - 2026-12-25: **`FSharp.Wasm.Qr`**: QR codes (byte mode, all versions and levels), under .NET and as WebAssembly GC.
