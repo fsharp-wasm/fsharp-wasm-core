@@ -57,8 +57,7 @@ written twice, or would be: each is a project of its own, **without dependencies
 | `FSharp.Wasm.Actors` | processes the way Erlang/OTP has them, as pure state machines: a supervisor (one_for_one, one_for_all, restart intensity, give up and escalate), a pool of workers (a mailbox per worker, at-least-once delivery with an idempotent end), the **engine** of actors (behaviours with effects as data, a supervision tree, names, timers, monitors, checkpoints, hot upgrade) and the **kernel** of isolated processes (one numbered message at a time, a watchdog, restart from the last state, upgrade by swapping the instance) are functions of an event and a state that give a new state and commands; the world carries the commands out. Tested under .NET and as WasmGC with simulated worlds that crash processes at random. See docs/actors.md. |
 
 ```bash
-git submodule update --init lib/wasmecto
-bash build/test.sh dotnet            # under .NET
+bash build/test.sh dotnet            # under .NET (the test framework is the package Wasmecto: no submodules)
 FSHARP_WASM_DIR=/path/to/fsharp-wasm bash build/test.sh wasm   # compiled to WasmGC and run in Node (also a gate of the compiler's CI)
 ```
 
