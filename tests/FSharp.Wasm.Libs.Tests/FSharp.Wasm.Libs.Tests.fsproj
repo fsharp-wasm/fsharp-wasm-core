@@ -62,6 +62,6 @@
     <ProjectReference Include="../../FSharp.Wasm.Documents/FSharp.Wasm.Documents.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Qr/FSharp.Wasm.Qr.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Registers/FSharp.Wasm.Registers.fsproj" />
-    <ProjectReference Include="../../lib/wasmecto/src/Wasmecto.fsproj" />
+    <PackageReference Include="Wasmecto" Version="$(WasmectoVersion)" />
   </ItemGroup>
 </Project>
