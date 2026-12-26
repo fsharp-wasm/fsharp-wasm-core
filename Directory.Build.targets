@@ -12,5 +12,5 @@
   </ItemGroup>
   <!-- The test framework is the package Wasmecto, at a version of its own: the core and Wasmecto build on each other (Wasmecto is packed against the core), so the core's tests take the last
        release of it, never the one of the version being made.  Raise it in a commit of its own when Wasmecto is released. -->
-  <PropertyGroup><WasmectoVersion Condition="'$(WasmectoVersion)' == ''">0.2.1-preview</WasmectoVersion></PropertyGroup>
+  <PropertyGroup><WasmectoVersion Condition="'$(WasmectoVersion)' == ''">0.2.3-preview</WasmectoVersion></PropertyGroup>
 </Project>
