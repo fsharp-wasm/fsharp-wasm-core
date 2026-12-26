@@ -23,7 +23,7 @@ const version = option('--version') ?? '0.2.0-preview';
 const root = args[0] ?? '.';
 
 
-const layers = ['fsharp-wasm-core', 'graphics', 'gui', 'runtime', 'wasmecto', 'GlyphAura'];
+const layers = ['fsharp-wasm-core', 'graphics', 'gui', 'runtime', 'wasmecto', 'GlyphAura'];   // the backend is packable but not released: it stays a submodule until it is
 const skip = new Set(['node_modules', 'obj', 'bin', 'lib', '.git', 'dist']);
 const walk = (dir) => readdirSync(dir).flatMap((n) => skip.has(n) ? [] : statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]);
 const files = walk(root);
@@ -67,8 +67,11 @@ if (existsSync(pkg)) edit(pkg, (s) => { const j = JSON.parse(s); j.devDependenci
 // 4. the submodules
 const found = spawnSync('git', ['config', '-f', join(root, '.gitmodules'), '--get-regexp', '^submodule\\..*\\.path$'], { encoding: 'utf8' }).stdout.trim();   // exit 1 and nothing when none is left (a second run)
 const mods = (found ? found.split('\n') : [])
-  .map((l) => l.split(/\s+/)).filter(([, path]) => layers.some((l) => path === `lib/${l}`));
-for (const [, path] of mods) {
+  .map((l) => l.split(/\s+/));
+const isLayer = ([, path]) => layers.some((l) => path === `lib/${l}`);
+// what is no layer of the platform (published nowhere) stays a submodule, and the CI still loads it
+const kept = mods.filter((m) => !isLayer(m)).map(([, path]) => path);
+for (const [, path] of mods.filter(isLayer)) {
   changed.push(`${path} (submodule)`);
   if (apply) execFileSync('git', ['-C', root, 'rm', '-f', '-q', path]);   // git takes the entry out of .gitmodules itself
 }
@@ -82,9 +85,9 @@ ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$(cd "$1" && pwd)"; mkdir -p "$2"; OUT="$(cd "$2" && pwd)"
 command -v wasm-tools >/dev/null || { echo "wasm-tools not found (cargo install wasm-tools)" >&2; exit 1; }
 cd "$ROOT"
-dotnet tool restore > /dev/null
+[[ -n "\${FW_WASM:-}" ]] || dotnet tool restore > /dev/null   # FW_WASM: the compiler of a checkout, not the tool of the manifest
 # the compiler wants the reference assemblies of the project references on disk: a build of the project under .NET makes them (a clean checkout has none)
-dotnet build "$PROJECT" -c Release --nologo -v q > /dev/null
+dotnet build "$PROJECT" -c Release --nologo -v q
 \${FW_WASM:-dotnet fsharp-wasm} "$PROJECT" --outDir "$OUT" --noCache
 for f in "$OUT"/*.wasm; do wasm-tools validate "$f" --features all; echo "built: $f ($(wc -c < "$f") bytes)"; done
 `;
@@ -123,11 +126,11 @@ if (wrapperOf(bt)) edit(bt, (s) => {
   return testScript(what, suites);
 });
 if (wrapperOf(be)) { changed.push(be); if (apply) execFileSync('git', ['-C', root, 'rm', '-f', '-q', 'build/env.sh']); }
-for (const p of files.filter((f) => /\/build\/[^/]+\.sh$/.test(f) && f !== be)) edit(p, (s) => s.replace(/^source "\$ROOT\/build\/env\.sh"\n/m, ''));
+for (const p of files.filter((f) => /(^|\/)build\/[^/]+\.sh$/.test(f) && f !== be)) edit(p, (s) => s.replace(/^source "\$ROOT\/build\/env\.sh"\n/m, ''));
 // the compiler selection of a build script (FSHARP_WASM_BIN, FSHARP_WASM_DIR) becomes the tool
-for (const p of files.filter((f) => /\/build\/build\.sh$/.test(f))) edit(p, (s) => s
+for (const p of files.filter((f) => /(^|\/)build\/build\.sh$/.test(f))) edit(p, (s) => s
   .replace(/# The compiler is not part of this repository; first hit wins:[\s\S]*?\n# `wasm-tools` must be on the PATH\./, '# The compiler is the .NET tool of .config/dotnet-tools.json (FSharp.Wasm.Cli, command `fsharp-wasm`), restored here; `wasm-tools` must be on the PATH.')
-  .replace(/if \[\[ -n "\$\{FSHARP_WASM_BIN:-\}" \]\]; then[\s\S]*?\nfi\n/, 'cd "$ROOT"\ndotnet tool restore > /dev/null\n${FW_WASM:-dotnet fsharp-wasm} "$PROJECT" --outDir "$OUT" --noCache\n'));
+  .replace(/if \[\[ -n "\$\{FSHARP_WASM_BIN:-\}" \]\]; then[\s\S]*?\nfi\n/, 'cd "$ROOT"\n[[ -n "${FW_WASM:-}" ]] || dotnet tool restore > /dev/null\n${FW_WASM:-dotnet fsharp-wasm} "$PROJECT" --outDir "$OUT" --noCache\n'));
 for (const p of files.filter((f) => f.endsWith('.fsproj'))) edit(p, (s) => s.replace(/^[ \t]*<!--[^\n]*checkout of the core[^\n]*-->\n(?=[ \t]*<FSharp(?:WasmCore|Graphics|Gui|Runtime)Root\b)/gm, '').replace(/^[ \t]*<(FSHARP_WASM_CORE_DIR|FSharp(?:WasmCore|Graphics|Gui|Runtime)Root)\b[^\n]*<\/\1>\n/gm, ''));
 // a project reference of the application's own build targets that points into the core's checkout (it made the library's project the one reference), and the submodule option of a checkout step
 for (const p of files.filter((f) => /Directory\.Build\.(targets|props)$/.test(f))) edit(p, (s) => s.replace(/^[ \t]*<ProjectReference Update="[^"]*lib\/fsharp-wasm-core[^\n]*\n/gm, '').replace(/\n[ \t]*<ItemGroup>\s*<\/ItemGroup>/g, ''));
@@ -143,6 +146,7 @@ if (existsSync(ciFile)) edit(ciFile, (text) => {
   const dropNames = /^      - name: (Submodules|Compiler submodules|Patched F# compiler \((cache|build)\))\s*$/;
   while (i < lines.length) {
     const l = lines[i];
+    if (/^      - name: Submodules\s*$/.test(l) && kept.length) { out.push(l, `        run: git submodule update --init ${kept.join(' ')}`); i = stepEnd(i); if (lines[i - 1].trim() === '') out.push(''); continue; }
     if (dropNames.test(l)) { i = stepEnd(i); continue; }
     if (/^      - name: Compiler checkout\s*$/.test(l)) {
       i = stepEnd(i);
@@ -163,7 +167,7 @@ if (existsSync(ciFile)) edit(ciFile, (text) => {
   let t = out.join('\n');
   t = t.replace(/^( *)- uses: actions\/setup-dotnet@v5\n\1  with:\n\1    dotnet-version: \|\n\1      10\.0\.303\n\1      10\.0\.x\n/gm, "$1- uses: actions/setup-dotnet@v5\n$1  with:\n$1    dotnet-version: '10.0.x'\n");
   t = t.replace(/^ *FSHARP_COMPILER: [^\n]*\n/gm, '');
-  t = t.replace(/^ *git submodule update --init[^\n]*\n/gm, '');
+  if (!kept.length) t = t.replace(/^ *git submodule update --init[^\n]*\n/gm, '');
   t = t.replace(/^( *)submodules: (true|recursive)\n/gm, '');
   // a `with:` that has nothing under it any more
   t = t.replace(/^( *)with:\n(?=(?:[ \t]*\n)*( *)\S)/gm, (m, a, b) => (b.length <= a.length ? '' : m));

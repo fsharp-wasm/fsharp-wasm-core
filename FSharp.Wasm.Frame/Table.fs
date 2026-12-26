@@ -353,6 +353,18 @@ module Table =
                             yield name, merged ]
                 make (leftOut @ rightOut)
 
+    /// The hierarchy of the `levels` columns (the outermost first) and the value of every leaf: the sum of `value` over its rows, the number of rows without one.  The leaves are in the
+    /// order of the levels.
+    let hierarchy (levels: string list) (value: string option) (t: Table) : Result<Hierarchy * float[], string> =
+        if levels.IsEmpty then Error "a hierarchy needs a level"
+        else
+            let reduce = match value with Some v -> Reduce.Sum v | None -> Reduce.Count
+            groupBy levels [ "~value", reduce ] t
+            |> Result.bind (sortBy (levels |> List.map (fun l -> l, Asc)))
+            |> Result.map (fun g ->
+                let cols = levels |> List.map (fun l -> (column l g).Value) |> Array.ofList
+                Hierarchy.ofPaths (Array.init g.Count (fun r -> cols |> Array.map (fun c -> Column.text c r))), floats "~value" g)
+
     /// The rows of the table as text, header first: `Csv.write` turns them into a file.
     let toRecords (t: Table) : string[][] =
         Array.append [| t.Names |] (Array.init t.Count (fun r -> t.Columns |> Array.map (fun c -> Column.text c r)))

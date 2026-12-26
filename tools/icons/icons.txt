@@ -43,6 +43,8 @@ circle-alert
 info
 chevron-down
 chevron-right
+chevrons-down-up
+chevrons-up-down
 link
 download
 upload
