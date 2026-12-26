@@ -67,8 +67,11 @@ if (existsSync(pkg)) edit(pkg, (s) => { const j = JSON.parse(s); j.devDependenci
 // 4. the submodules
 const found = spawnSync('git', ['config', '-f', join(root, '.gitmodules'), '--get-regexp', '^submodule\\..*\\.path$'], { encoding: 'utf8' }).stdout.trim();   // exit 1 and nothing when none is left (a second run)
 const mods = (found ? found.split('\n') : [])
-  .map((l) => l.split(/\s+/)).filter(([, path]) => layers.some((l) => path === `lib/${l}`));
-for (const [, path] of mods) {
+  .map((l) => l.split(/\s+/));
+const isLayer = ([, path]) => layers.some((l) => path === `lib/${l}`);
+// what is no layer of the platform (published nowhere) stays a submodule, and the CI still loads it
+const kept = mods.filter((m) => !isLayer(m)).map(([, path]) => path);
+for (const [, path] of mods.filter(isLayer)) {
   changed.push(`${path} (submodule)`);
   if (apply) execFileSync('git', ['-C', root, 'rm', '-f', '-q', path]);   // git takes the entry out of .gitmodules itself
 }
@@ -143,6 +146,7 @@ if (existsSync(ciFile)) edit(ciFile, (text) => {
   const dropNames = /^      - name: (Submodules|Compiler submodules|Patched F# compiler \((cache|build)\))\s*$/;
   while (i < lines.length) {
     const l = lines[i];
+    if (/^      - name: Submodules\s*$/.test(l) && kept.length) { out.push(l, `        run: git submodule update --init ${kept.join(' ')}`); i = stepEnd(i); if (lines[i - 1].trim() === '') out.push(''); continue; }
     if (dropNames.test(l)) { i = stepEnd(i); continue; }
     if (/^      - name: Compiler checkout\s*$/.test(l)) {
       i = stepEnd(i);
@@ -163,7 +167,7 @@ if (existsSync(ciFile)) edit(ciFile, (text) => {
   let t = out.join('\n');
   t = t.replace(/^( *)- uses: actions\/setup-dotnet@v5\n\1  with:\n\1    dotnet-version: \|\n\1      10\.0\.303\n\1      10\.0\.x\n/gm, "$1- uses: actions/setup-dotnet@v5\n$1  with:\n$1    dotnet-version: '10.0.x'\n");
   t = t.replace(/^ *FSHARP_COMPILER: [^\n]*\n/gm, '');
-  t = t.replace(/^ *git submodule update --init[^\n]*\n/gm, '');
+  if (!kept.length) t = t.replace(/^ *git submodule update --init[^\n]*\n/gm, '');
   t = t.replace(/^( *)submodules: (true|recursive)\n/gm, '');
   // a `with:` that has nothing under it any more
   t = t.replace(/^( *)with:\n(?=(?:[ \t]*\n)*( *)\S)/gm, (m, a, b) => (b.length <= a.length ? '' : m));
