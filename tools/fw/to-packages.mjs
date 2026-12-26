@@ -85,7 +85,7 @@ cd "$ROOT"
 dotnet tool restore > /dev/null
 # the compiler wants the reference assemblies of the project references on disk: a build of the project under .NET makes them (a clean checkout has none)
 dotnet build "$PROJECT" -c Release --nologo -v q > /dev/null
-dotnet fsharp-wasm "$PROJECT" --outDir "$OUT" --noCache
+\${FW_WASM:-dotnet fsharp-wasm} "$PROJECT" --outDir "$OUT" --noCache
 for f in "$OUT"/*.wasm; do wasm-tools validate "$f" --features all; echo "built: $f ($(wc -c < "$f") bytes)"; done
 `;
 const testScript = (what, suites) => `#!/usr/bin/env bash
@@ -127,7 +127,7 @@ for (const p of files.filter((f) => /\/build\/[^/]+\.sh$/.test(f) && f !== be)) 
 // the compiler selection of a build script (FSHARP_WASM_BIN, FSHARP_WASM_DIR) becomes the tool
 for (const p of files.filter((f) => /\/build\/build\.sh$/.test(f))) edit(p, (s) => s
   .replace(/# The compiler is not part of this repository; first hit wins:[\s\S]*?\n# `wasm-tools` must be on the PATH\./, '# The compiler is the .NET tool of .config/dotnet-tools.json (FSharp.Wasm.Cli, command `fsharp-wasm`), restored here; `wasm-tools` must be on the PATH.')
-  .replace(/if \[\[ -n "\$\{FSHARP_WASM_BIN:-\}" \]\]; then[\s\S]*?\nfi\n/, 'cd "$ROOT"\ndotnet tool restore > /dev/null\ndotnet fsharp-wasm "$PROJECT" --outDir "$OUT" --noCache\n'));
+  .replace(/if \[\[ -n "\$\{FSHARP_WASM_BIN:-\}" \]\]; then[\s\S]*?\nfi\n/, 'cd "$ROOT"\ndotnet tool restore > /dev/null\n${FW_WASM:-dotnet fsharp-wasm} "$PROJECT" --outDir "$OUT" --noCache\n'));
 for (const p of files.filter((f) => f.endsWith('.fsproj'))) edit(p, (s) => s.replace(/^[ \t]*<!--[^\n]*checkout of the core[^\n]*-->\n(?=[ \t]*<FSharp(?:WasmCore|Graphics|Gui|Runtime)Root\b)/gm, '').replace(/^[ \t]*<(FSHARP_WASM_CORE_DIR|FSharp(?:WasmCore|Graphics|Gui|Runtime)Root)\b[^\n]*<\/\1>\n/gm, ''));
 // a project reference of the application's own build targets that points into the core's checkout (it made the library's project the one reference), and the submodule option of a checkout step
 for (const p of files.filter((f) => /Directory\.Build\.(targets|props)$/.test(f))) edit(p, (s) => s.replace(/^[ \t]*<ProjectReference Update="[^"]*lib\/fsharp-wasm-core[^\n]*\n/gm, '').replace(/\n[ \t]*<ItemGroup>\s*<\/ItemGroup>/g, ''));

@@ -11,7 +11,7 @@
 # FW_FEED names another folder.  Nothing is published.
 set -euo pipefail
 CORE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BESIDE="$(dirname "$CORE")"
+BESIDE="${FW_BESIDE:-$(dirname "$CORE")}"   # the folder with the checkouts side by side (CI puts them under one folder of its own)
 VERSION="${1:-0.0.0-local.$(date +%Y%m%d%H%M%S)}"
 FEED="${FW_FEED:-$HOME/.fsharp-wasm/feed}"
 mkdir -p "$FEED"
@@ -21,8 +21,15 @@ export FSHARP_WASM_CORE_DIR="$CORE"
 export RestoreAdditionalProjectSources="$FEED"   # a layer that sits on others (the GUI on graphics and core) finds what was packed before it
 export FSHARP_GRAPHICS_DIR="${FSHARP_GRAPHICS_DIR:-$BESIDE/fsharp-wasm-graphics}"
 packed=()
+# What a layer is built on: the packages of these come first, and a layer that is built on the repository you stand in is not packed (it would need what you are changing).
+declare -A NEEDS=([glyph]="" [graphics]="core glyph" [gui]="core graphics" [runtime]="core" [wasmecto]="core" [core]="")
+declare -A REPO=([core]=fsharp-wasm-core [glyph]=fsharp-glyph-aura [graphics]=fsharp-wasm-graphics [gui]=fsharp-wasm-gui [runtime]=fsharp-wasm-runtime [wasmecto]=fsharp-wasmecto)
+SELF_LAYER=""; for l in "${!REPO[@]}"; do [[ -n "${FW_SELF:-}" && "$(basename "$FW_SELF")" == "${REPO[$l]}" ]] && SELF_LAYER="$l"; done
+builds_on() { local l="$1" t="$2" n; for n in ${NEEDS[$l]}; do [[ "$n" == "$t" ]] && return 0; builds_on "$n" "$t" && return 0; done; return 1; }
 pack() {   # <name> <checkout>: its own pack script, then what it made into the feed
   local name="$1" dir="$2"
+  if [[ "$name" == "$SELF_LAYER" ]]; then echo "  $name: the repository you stand in (not packed: it builds from its own sources)"; return; fi
+  if [[ -n "$SELF_LAYER" ]] && builds_on "$name" "$SELF_LAYER"; then echo "  $name: builds on $SELF_LAYER, which you are changing (not packed)"; return; fi
   if [[ ! -f "$dir/build/pack.sh" ]]; then echo "  $name: no checkout at $dir (taken from nuget.org)"; return; fi
   echo "  $name: $dir"
   bash "$dir/build/pack.sh" "$VERSION" > /dev/null
