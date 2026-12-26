@@ -120,6 +120,10 @@ repository: the library it adds or moves must show consumers there.
 | 7. the other editors on a `Doc` | open | |
 | 8. SIMD and linear-memory columns | open | compiler work first (`v128`) |
 
+**Registers (2026-12-25).** An application whose data is typed lists that name each other (a school, a warehouse, a club) declares them with `FSharp.Wasm.Registers` instead of writing its own record
+index: the registers as data (columns, links, codes), a record as a node of a `Doc`, values as a person writes them, derived columns and pivots.  Tables that are computed over many rows or have their own
+columnar life stay `Frame.Table` (step 4).  First consumer: the school application (`fsharp-wasm-teach`); its `Book` (patches per compartment, the sealing) is still its own.
+
 The public view of this table, with the stack map of who builds on what, is the page `/stack` of the site.
 
 Where a document is kept (the browser, a directory of files, SurrealDB) is one seam, `Store`; the way an application keeps its document through it is in [store.md](store.md) (2026-12-24).

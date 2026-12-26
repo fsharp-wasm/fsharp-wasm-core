@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Registers: the records of an application as data.  An application lists its registers once (columns, links, numbering, derived columns) and takes records, names, codes,
+       typed values and pivots from that list.  Records are nodes of a `Graph` document, a value is an `Atom`.  Runs under .NET and as WasmGC and is tested both ways
+       (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Registers as data: columns, links, record numbering, typed values, derived columns and pivots, over a graph document. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>registers;schema;pivot</PackageTags>
+    <RootNamespace>FSharp.Wasm.Registers</RootNamespace>
+    <PackageId>FSharp.Wasm.Registers</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Schema.fs" />
+    <Compile Include="Records.fs" />
+    <Compile Include="Calc.fs" />
+  </ItemGroup>
+</Project>

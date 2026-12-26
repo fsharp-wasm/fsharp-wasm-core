@@ -17,5 +17,6 @@
     <Compile Include="Inline.fs" />
     <Compile Include="Parser.fs" />
     <Compile Include="Outline.fs" />
+    <Compile Include="Escape.fs" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,5 @@
 /// System.Exception hierarchy for WasmGC targets.
-/// Each type uses a PRIMARY constructor that takes ALL fields (inherited + own),
-/// so our struct.new synthesis can map every field to a constructor arg by name.
-/// Secondary constructors delegate to primary constructors.
+/// A secondary constructor delegates to the primary one, which is the one a class that inherits from here calls.
 namespace System
 
 
