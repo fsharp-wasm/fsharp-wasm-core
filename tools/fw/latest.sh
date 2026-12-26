@@ -28,8 +28,14 @@ case $mode in
   link)
     [[ -d "$RUNTIME/runtime" ]] || { echo "no checkout of fsharp-wasm-runtime at $RUNTIME: the npm package stays" >&2; exit 0; }
     [[ -f package.json ]] || { echo "no package.json here" >&2; exit 0; }
-    mkdir -p node_modules/@fsharp-wasm && ln -sfn "$RUNTIME" node_modules/@fsharp-wasm/runtime
-    echo "node_modules/@fsharp-wasm/runtime -> $RUNTIME" >&2 ;;
+    # the package as the runtime's release assembles it (.github/workflows/release.yml there): the checkout itself has not its exports, and the installed package is a directory that a
+    # link would only be put into.  The glue is linked and stays live; the test helper is copied, so that it finds the Playwright of this repository.
+    pkg=node_modules/@fsharp-wasm/runtime
+    rm -rf "$pkg" && mkdir -p "$pkg/testing"
+    cp "$RUNTIME"/tools/npm-package/{package.json,index.js,README.md} "$pkg/"
+    cp "$RUNTIME/tests/e2e/lib.mjs" "$pkg/testing/lib.mjs"
+    ln -s "$(cd "$RUNTIME" && pwd)/runtime" "$pkg/runtime"
+    echo "$pkg: the glue of $RUNTIME" >&2 ;;
   env)
     if $fetch; then   # the layers that are not beside: their develop, shallow (a contributor who cloned one repository, and CI)
       for repo in fsharp-wasm-core fsharp-glyph-aura fsharp-wasm-graphics fsharp-wasm-gui fsharp-wasm-runtime fsharp-wasmecto; do
