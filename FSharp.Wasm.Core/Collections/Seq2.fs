@@ -9,3 +9,10 @@ let List_except (excluded: 'a list) (xs: 'a list) : 'a list =
         | [] -> List.rev acc
         | x :: tail -> if List.contains x seen then go seen acc tail else go (x :: seen) (x :: acc) tail
     go excluded [] xs
+
+let except (excluded: seq<'a>) (source: seq<'a>) : seq<'a> = List_except (List.ofSeq excluded) (List.ofSeq source) :> seq<'a>
+
+let Array_except (excluded: seq<'a>) (source: 'a[]) : 'a[] = List.toArray (List_except (List.ofSeq excluded) (List.ofArray source))
+
+/// The first element of each key, in the order they occur.
+let distinctBy (projection: 'a -> 'k) (source: seq<'a>) : seq<'a> = List.distinctBy projection (List.ofSeq source) :> seq<'a>

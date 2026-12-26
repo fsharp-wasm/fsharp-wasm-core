@@ -12,25 +12,18 @@ type Source =
 
 /// The source of pieces (line, column of the first character, text), one piece per source line.
 let source (pieces: (int * int * string) list) : Source =
-    let text = StringBuilder()
-    let lines = ResizeArray<int>()
-    let cols = ResizeArray<int>()
-    // the line end belongs to the line it ends, one column behind its last character
-    let mutable endLine = 0
-    let mutable endCol = 0
-    pieces
-    |> List.iteri (fun n (line, col, s) ->
-        if n > 0 then
-            text.Append('\n') |> ignore
-            lines.Add endLine
-            cols.Add endCol
-        endLine <- line
-        endCol <- col + s.Length
-        for i in 0 .. s.Length - 1 do
-            text.Append(s.[i]) |> ignore
-            lines.Add line
-            cols.Add(col + i))
-    { Text = text.ToString(); Lines = lines.ToArray(); Cols = cols.ToArray() }
+    let text = String.concat "\n" (pieces |> List.map (fun (_, _, s) -> s))
+    let lines : int[] = Array.zeroCreate text.Length
+    let cols : int[] = Array.zeroCreate text.Length
+    let mutable at = 0
+    for line, col, s in pieces do
+        // the line end belongs to the line it ends, one column behind its last character
+        for i in 0 .. s.Length do
+            if at < text.Length then
+                lines.[at] <- line
+                cols.[at] <- col + i
+                at <- at + 1
+    { Text = text; Lines = lines; Cols = cols }
 
 /// Collects runs: characters of one style that follow each other in the source become one run.
 type private Sink(src: Source) =
@@ -45,16 +38,16 @@ type private Sink(src: Source) =
             runs.Add { Text = buffer.ToString(); Style = style; Line = line; Col = col }
             buffer.Clear() |> ignore
 
-    /// The character `c`, that stands at index `at` of the source text.
-    member this.Put(c: char, at: int, s: Style) =
-        let l = src.Lines.[at]
-        let k = src.Cols.[at]
+    /// The characters of the source text from `from` up to `upTo`, which stand on one line.
+    member this.Put(from: int, upTo: int, s: Style) =
+        let l = src.Lines.[from]
+        let k = src.Cols.[from]
         if buffer.Length > 0 && (s <> style || l <> line || k <> col + buffer.Length) then this.Flush()
         if buffer.Length = 0 then
             style <- s
             line <- l
             col <- k
-        buffer.Append(c) |> ignore
+        buffer.Append(src.Text.Substring(from, upTo - from)) |> ignore
 
     /// A line end is a run of its own: a soft one (" ") or a hard one ("\n").  It stands behind the last character of its line, so it joins no other run.
     member this.Break(text: string, at: int, s: Style) =
@@ -131,14 +124,24 @@ let private address (s: string) : string =
     if a.StartsWith "<" && a.EndsWith ">" then a.Substring(1, a.Length - 2) else a
 
 let private startsUrl (t: string) (i: int) (stop: int) =
-    let at (p: string) = i + p.Length < stop && String.CompareOrdinal(t.Substring(i, p.Length), p) = 0
+    let at (p: string) =
+        let mutable k = 0
+        while k < p.Length && i + k < stop && t.[i + k] = p.[k] do k <- k + 1
+        k = p.Length && i + k < stop
     (i = 0 || not (isWord t.[i - 1])) && (at "http://" || at "https://")
+
+/// Whether something of its own may start at `i`; what stands between two such places is taken at once.
+let private special (t: string) (i: int) (stop: int) (linked: bool) : bool =
+    match t.[i] with
+    | '\\' | '\n' | '`' | '*' | '_' | '~' | '[' | '!' | '<' -> true
+    | 'h' -> not linked && startsUrl t i stop
+    | _ -> false
 
 let rec private walk (src: Source) (sink: Sink) (style: Style) (from: int) (stop: int) : unit =
     let t = src.Text
     let mutable i = from
     let literal (n: int) =
-        for k in i .. i + n - 1 do sink.Put(t.[k], k, style)
+        sink.Put(i, i + n, style)
         i <- i + n
     while i < stop do
         let c = t.[i]
@@ -147,7 +150,7 @@ let rec private walk (src: Source) (sink: Sink) (style: Style) (from: int) (stop
             sink.Break("\n", i, style)
             i <- i + 2
         | '\\' when i + 1 < stop && isPunct t.[i + 1] ->
-            sink.Put(t.[i + 1], i + 1, style)
+            sink.Put(i + 1, i + 2, style)
             i <- i + 2
         | '\n' ->
             // two spaces before the end of a line are a hard break, one line end otherwise is a space
@@ -164,7 +167,7 @@ let rec private walk (src: Source) (sink: Sink) (style: Style) (from: int) (stop
                 let b = if pad then e - 1 else e
                 for k in a .. b - 1 do
                     if t.[k] = '\n' then sink.Break(" ", k, { style with Code = true })
-                    else sink.Put(t.[k], k, { style with Code = true })
+                    else sink.Put(k, k + 1, { style with Code = true })
                 i <- e + n
         | '*' | '_' | '~' ->
             let n = count t i stop c
@@ -195,17 +198,19 @@ let rec private walk (src: Source) (sink: Sink) (style: Style) (from: int) (stop
             let e = t.IndexOf('>', i + 1)
             let body = if e > 0 && e < stop then t.Substring(i + 1, e - i - 1) else ""
             if body <> "" && not (body.Contains " ") && not (body.Contains "\n") && (body.StartsWith "http://" || body.StartsWith "https://" || body.StartsWith "mailto:") then
-                for k in i + 1 .. e - 1 do sink.Put(t.[k], k, { style with Link = body })
+                sink.Put(i + 1, e, { style with Link = body })
                 i <- e + 1
             else literal 1
         | 'h' when style.Link = "" && startsUrl t i stop ->
             let mutable e = i
             while e < stop && not (isSpace t.[e]) && t.[e] <> '<' do e <- e + 1
             while e > i && ".,:;!?)".IndexOf(t.[e - 1]) >= 0 do e <- e - 1
-            let url = t.Substring(i, e - i)
-            for k in i .. e - 1 do sink.Put(t.[k], k, { style with Link = url })
+            sink.Put(i, e, { style with Link = t.Substring(i, e - i) })
             i <- e
-        | _ -> literal 1
+        | _ ->
+            let mutable e = i + 1
+            while e < stop && not (special t e stop (style.Link <> "")) do e <- e + 1
+            literal (e - i)
 
 /// The styled runs of a source.
 let parse (src: Source) : Run list =

@@ -152,6 +152,14 @@ let private readPdf (data: byte[]) =
 
 let private written =
     testList "PdfWrite" [
+        testCase "the comments of a document are the comments of a review" <| fun () ->
+            let remark (author: string) (wish: Wish) (isDone: bool) =
+                { Wish = wish; Note = { Author = author; Body = "shorter"; Created = 5L }; Replies = [ { Author = "B"; Body = "why?"; Created = 6L } ]
+                  Done = isDone; From = { Line = 0; Col = 2 }; To = { Line = 0; Col = 5 } }
+            let r = Reviews.ofDocument 1 "n" { Lines = [| "# Ab cd" |]; Remarks = [ remark "A" Wish.Remove true; remark "C" Wish.Add false ] }
+            let first = r.Comments |> List.find (fun c -> c.Number = 1)
+            Expect.equal (first.Kind, first.Status, first.Body, first.Quote) (FSharp.Wasm.Review.Kind.Remove, FSharp.Wasm.Review.Done, "A: shorter", "Ab ") "kind, state, signed, passage"
+            Expect.equal (first.Replies |> List.map (fun p -> p.Body)) [ "B: why?" ] "the reply"
         testCase "what is written is read again, on as many pages as it needs" <| fun () ->
             let rows = [ for i in 1 .. 90 -> [ "Learner " + string i; "K" + string (i * 100) ] ]
             let bytes =

@@ -73,6 +73,8 @@ let blocks =
             Expect.equal (parse "```sh\n# no heading\n```\n\n    i = 1\n\n~~~\nx") "code:sh@0-2 # no heading | code:@4-4 i = 1 | code:@6-7 x" "code"
         testCase "tables, and a bar inside code does not split" <| fun () ->
             Expect.equal (parse "a|b\n-|-\n1|`x|y`\n2\n") "table@0-2 a,b : 1,`x|y` | p@3-3 2" "table"
+        testCase "a rule is three of one mark and spaces, nothing else" <| fun () ->
+            Expect.equal (parse "***\n___\n - - -\n\n--\n\n*-*\n\n** x") "hr@0-0 | hr@1-1 | hr@2-2 | p@4-4 -- | p@6-6 /-/ | p@8-8 ** x" "rules"
         testCase "front matter" <| fun () ->
             Expect.equal (parse "---\nt: 1\n---\nx") "front@0-2 t: 1 | p@3-3 x" "front"
     ]
@@ -85,6 +87,8 @@ let inlines =
             Expect.equal (parse "snake_case_name _it_") "p@0-0 snake_case_name /it/" "underscore"
         testCase "links, images, autolinks and escapes" <| fun () ->
             Expect.equal (parse "[a](u) ![b](i.png) <http://x> https://y.z/p. \\*no\\*") "p@0-0 [a->u] [/b/->i.png] [http://x->http://x] [https://y.z/p->https://y.z/p]. *no*" "links"
+        testCase "what starts in the middle of plain text is found" <| fun () ->
+            Expect.equal (parse "hi http://a.b, ohttp://c h! [x](y)z<http://d>e") "p@0-0 hi [http://a.b->http://a.b], ohttp://c h! [x->y]z[http://d->http://d]e" "found"
         testCase "code spans keep their content" <| fun () ->
             Expect.equal (parse "``a ` b`` `**c**` ` lone") "p@0-0 `a ` b` `**c**` ` lone" "code"
     ]

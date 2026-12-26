@@ -9,7 +9,10 @@
   <Project Path="FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
   <Project Path="FSharp.Wasm.Accounts/FSharp.Wasm.Accounts.fsproj" />
   <Project Path="FSharp.Wasm.Payroll/FSharp.Wasm.Payroll.fsproj" />
+  <Project Path="FSharp.Wasm.Registers/FSharp.Wasm.Registers.fsproj" />
   <Project Path="FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+  <Project Path="FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
+  <Project Path="FSharp.Wasm.Info.Markdown/FSharp.Wasm.Info.Markdown.fsproj" />
   <Project Path="FSharp.Wasm.Live/FSharp.Wasm.Live.fsproj" />
   <Project Path="FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
   <Project Path="FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
@@ -20,6 +23,7 @@
   <Project Path="FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
   <Project Path="FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
   <Project Path="FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
+  <Project Path="FSharp.Wasm.Qr/FSharp.Wasm.Qr.fsproj" />
   <Project Path="tests/FSharp.WasmCore.Tests/FSharp.WasmCore.Tests.fsproj" />
   <Project Path="tests/FSharp.Wasm.Libs.Tests/FSharp.Wasm.Libs.Tests.fsproj" />
   <Project Path="tests/FSharp.Wasm.Libs.WasmTests/FSharp.Wasm.Libs.WasmTests.fsproj" />

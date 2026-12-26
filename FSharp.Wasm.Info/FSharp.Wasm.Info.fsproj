@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Info: documents as one kind of graph.  Every format is read into the same tree (a kind, properties, children); that tree lives as nodes of a `Graph.Doc`, and a new reading of a
+       source is laid over it as the smallest patch, so a node keeps its id while its text is edited or it is moved.  docs/information-graph.md has the model and what comes next. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Documents as graphs: one tree shape for every format, kept in an incremental data graph, updated by the smallest patch so that node ids stay. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>document;graph;ast;diff;fsharp;webassembly;wasmgc</PackageTags>
+    <RootNamespace>FSharp.Wasm.Info</RootNamespace>
+    <PackageId>FSharp.Wasm.Info</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Element.fs" />
+    <Compile Include="Info.fs" />
+  </ItemGroup>
+</Project>

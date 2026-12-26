@@ -25,13 +25,16 @@
     <Compile Include="../FSharp.Wasm.Libs.Tests/ParseTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/StoreTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/MarkdownTests.fs" />
+    <Compile Include="../FSharp.Wasm.Libs.Tests/InfoTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/LinesTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ReviewTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/DocumentsTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ReplicaTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ResultsTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/PayrollTests.fs" />
+    <Compile Include="../FSharp.Wasm.Libs.Tests/RegistersTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/AccountsTests.fs" />
+    <Compile Include="../FSharp.Wasm.Libs.Tests/QrTests.fs" />
     <Compile Include="WasmTests.fs" />
   </ItemGroup>
   <ItemGroup>
@@ -40,9 +43,12 @@
     <ProjectReference Include="../../FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Frame/FSharp.Wasm.Frame.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Info.Markdown/FSharp.Wasm.Info.Markdown.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Live/FSharp.Wasm.Live.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Payroll/FSharp.Wasm.Payroll.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Registers/FSharp.Wasm.Registers.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Accounts/FSharp.Wasm.Accounts.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
@@ -53,6 +59,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Documents/FSharp.Wasm.Documents.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Qr/FSharp.Wasm.Qr.fsproj" />
     <ProjectReference Include="../../lib/wasmecto/src/Wasmecto.fsproj" />
   </ItemGroup>
 </Project>

@@ -6,6 +6,10 @@ open System.Collections.Generic
 open System.Text
 open FSharp.Wasm.Edit
 
+module private Escape =
+    let text = FSharp.Wasm.Markdown.Escape.text
+    let blockStart = FSharp.Wasm.Markdown.Escape.blockStart
+
 type internal Format =
     { Bold: bool
       Italic: bool
@@ -77,7 +81,7 @@ module internal Inline =
                     spaces <- spaces + before
                     change wanted
                     place ()
-                    line.Append(if wanted.Code then inner else Markdown.escape inTable inner) |> ignore
+                    line.Append(if wanted.Code then inner else Escape.text inTable inner) |> ignore
                     spaces <- after
             | Piece.Raw raw ->
                 change plain
@@ -107,7 +111,7 @@ module internal Inline =
     let protect (written: string list, spots: Spot list) : string list * Spot list =
         match written with
         | head :: rest ->
-            match Markdown.blockStart head with
+            match Escape.blockStart head with
             | ValueSome at ->
                 (head.Substring(0, at) + "\\" + head.Substring at) :: rest,
                 spots |> List.map (fun s -> if s.Line = 0 && s.Col > at then { s with Col = s.Col + 1 } else s)

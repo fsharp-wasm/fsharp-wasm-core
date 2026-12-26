@@ -224,3 +224,9 @@ module Response =
                   Answers = answers
                   Verdicts = List.map verdict pending
                   Unrequested = splices |> List.filter (fun sp -> not (editing |> List.exists (fun c -> serves s.Lines c sp))) }
+
+    /// What an answer asks for is done: all of it, or (`requestedOnly`) only what a comment asked for.  The answers become replies, what was applied is marked done; one step to undo.
+    let apply (review: Review) (requestedOnly: bool) (now: int64) (r: Response) : unit =
+        let splices = if requestedOnly then r.Splices |> List.filter (fun s -> not (List.contains s r.Unrequested)) else r.Splices
+        let resolved = r.Verdicts |> List.choose (fun v -> if v.Outcome = Applied then Some v.Id else None)
+        review.Revise(splices, r.Answers, resolved, Ai, now)

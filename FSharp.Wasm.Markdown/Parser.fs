@@ -29,9 +29,20 @@ let private heading (s: string) : (int * int * int) option =
         if c < b && (c = a || s.[c - 1] = ' ') then b <- c
         Some(n, a, max 0 (s.Substring(0, b).TrimEnd().Length - a))
 
+/// Three or more of one of `-`, `*`, `_` with nothing but spaces around them.  Asked of every line, so it stops at the first character that says no.
 let private rule (s: string) : bool =
-    let t = s.Replace(" ", "")
-    t.Length >= 3 && (t.[0] = '-' || t.[0] = '*' || t.[0] = '_') && t |> Seq.forall (fun c -> c = t.[0])
+    let mutable mark = ' '
+    let mutable count = 0
+    let mutable other = false
+    let mutable i = 0
+    while not other && i < s.Length do
+        let c = s.[i]
+        if c <> ' ' then
+            if count = 0 && (c = '-' || c = '*' || c = '_') then mark <- c
+            if c = mark then count <- count + 1
+            else other <- true
+        i <- i + 1
+    not other && count >= 3
 
 /// An opening fence: its character, its length and the language.
 let private fence (s: string) : (char * int * string) option =

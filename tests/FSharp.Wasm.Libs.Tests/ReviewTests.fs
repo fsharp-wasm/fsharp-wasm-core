@@ -25,6 +25,19 @@ let private next (n: int) =
 
 let anchors =
     testList "Review.Anchors" [
+        testCase "a passage that is cut and pasted elsewhere keeps its comment" <| fun () ->
+            let r = fresh ()
+            let id = r.Add(Some(range 2 6 2 14), Kind.Change, "the kernel", You, 1L)
+            // the paragraph with its blank line is taken out, and put at the end
+            r.Splice("cut", [ splice 2 0 4 0 "" ])
+            Expect.equal (Anchor.state r.Lines (r.TryComment id).Value) Lost "gone for now"
+            r.Splice("paste", [ splice (r.Lines.Length - 1) 0 (r.Lines.Length - 1) 0 "\nBuild the core first.\n" ])
+            Expect.equal (passage r id) "the core" "back on its words"
+            Expect.equal (Anchor.state r.Lines (r.TryComment id).Value) Exact "as it was"
+            r.Undo() |> ignore
+            r.Undo() |> ignore
+            Expect.equal (passage r id) "the core" "undone, where it was"
+            Expect.equal (r.TryComment id).Value.Passage.Value.From.Line 2 "on its line"
         testCase "a passage moves with what is typed above, before and inside it, and undo brings both back" <| fun () ->
             let r = fresh ()
             let id = r.Add(Some(range 2 6 2 14), Kind.Change, "the kernel", You, 1L)
@@ -123,7 +136,7 @@ let comments =
             let r = fresh ()
             r.Add(Some(range 6 2 6 6), Kind.Change, "a", You, 1L) |> ignore
             r.Add(None, Kind.Change, "b", You, 1L) |> ignore
-            let t = Sections.tree r.Snapshot
+            let t = Sections.tree (Sections.headings r.Snapshot.Lines) r.Snapshot
             Expect.equal t.Comments.Length 1 "whole"
             Expect.equal (t.Sections |> List.map (fun s -> s.Title, s.Comments.Length)) [ "Plan", 0 ] "outer"
             Expect.equal (t.Sections.Head.Sections |> List.map (fun s -> s.Title, s.Comments.Length)) [ "Goals", 1 ] "inner"
@@ -155,11 +168,14 @@ let exchange =
             | Ok x ->
                 Expect.equal (x.Verdicts |> List.map (fun v -> v.Number, v.Outcome)) [ 3, Answered; 1, Applied; 2, Violated ] "verdicts"
                 Expect.equal x.Unrequested.Length 1 "the change of the kept line was not asked for"
-                r.Revise(x.Splices, x.Answers, [ change ], Ai, 9L)
+                Response.apply r false 9L x
                 Expect.equal (r.TryComment change).Value.Status Done "what was done is marked"
                 Expect.equal (text r) "# Plan\n\nBuild the kernel first.\n\n## Goals\n\n- quick\n- small\n" "applied"
                 Expect.equal ((r.TryComment ask).Value.Replies |> List.map (fun p -> p.Body)) [ "this one,\nreally" ] "answered"
                 Expect.equal (passage r change) "the kernel" "the mark follows"
+                r.Undo() |> ignore
+                Response.apply r true 10L x
+                Expect.equal (text r) "# Plan\n\nBuild the kernel first.\n\n## Goals\n\n- fast\n- small\n" "only what was asked for"
                 r.Undo() |> ignore
                 Expect.equal (text r) plan "one step"
                 Expect.equal ((r.TryComment ask).Value.Replies, passage r keep) ([], "fast") "replies and marks too"
