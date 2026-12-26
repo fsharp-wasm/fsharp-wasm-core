@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- 2026-12-26: `FSharp.Wasm.Store.Files.Http` sent every body as `text/plain`, whatever `Content-Type` the request named, and gave a request without a body an empty content. An API that reads JSON refused it (found building fsharp-wasm-finance-connectors).
+
 ### Changed
 - 2026-12-26: `tools/fw`: `feed.sh` and `latest.sh` pack the backend too (its portable server libraries are packable; `to-packages.mjs` leaves the submodule until they are released); `site.mjs` moved
   to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).

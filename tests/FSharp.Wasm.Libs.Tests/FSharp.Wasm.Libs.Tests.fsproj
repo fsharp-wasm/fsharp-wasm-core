@@ -36,6 +36,7 @@
     <Compile Include="AccountsTests.fs" />
     <Compile Include="QrTests.fs" />
     <Compile Include="RegistersTests.fs" />
+    <Compile Include="HttpTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

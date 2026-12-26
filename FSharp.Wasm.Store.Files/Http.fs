@@ -14,9 +14,15 @@ module Http =
     let private send (httpMethod: string) (url: string) (headers: (string * string) list) (body: string) : Result<int * string, string> =
         try
             use request = new HttpRequestMessage(HttpMethod(httpMethod), url)
-            request.Content <- new StringContent(body, Encoding.UTF8, "text/plain")
+            // a request without a body carries none: some servers refuse a GET with a content
+            if body <> "" then request.Content <- new StringContent(body, Encoding.UTF8, "text/plain")
             for (name, value) in headers do
-                if name = "Content-Type" then request.Content.Headers.ContentType <- Headers.MediaTypeHeaderValue("text/plain", "utf-8")
+                if String.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase) then
+                    if not (isNull request.Content) then
+                        // the type that was asked for; the body is written in UTF-8 whatever the type
+                        let contentType = Headers.MediaTypeHeaderValue.Parse value
+                        contentType.CharSet <- "utf-8"
+                        request.Content.Headers.ContentType <- contentType
                 else request.Headers.TryAddWithoutValidation(name, value) |> ignore
             use response = client.Send request
             use reader = new IO.StreamReader(response.Content.ReadAsStream(), Encoding.UTF8)
