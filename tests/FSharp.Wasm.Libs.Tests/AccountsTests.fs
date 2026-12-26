@@ -26,7 +26,12 @@ let private password = "correct horse"
 
 type private Server() =
     let store = Dictionary<string, string>()
-    let table : Table = { Get = (fun key -> match store.TryGetValue key with | true, v -> Some v | _ -> None); Put = fun key value -> store.[key] <- value }
+    let mutable now = 1.8e12
+    let table : Table =
+        { Get = (fun key -> match store.TryGetValue key with | true, v -> Some v | _ -> None)
+          Put = fun key value -> store.[key] <- value
+          Now = fun () -> now }
+    member _.Wait(minutes: int) = now <- now + float minutes * 60000.0
     member _.Stored : string list = [ for kv in store -> kv.Value ]
     member _.Handle(headers: (string * string) list, body: string) : int * string =
         Ledger.handle policy table (fun name -> headers |> List.tryFind (fun (k, _) -> k = name) |> Option.map snd) body
@@ -202,6 +207,21 @@ let private accounts =
             Expect.equal (a.State.Accounts |> List.find (fun x -> x.Login = "clerk1")).Role Clerk "still a clerk"
             a.Do(Session.setDisabled policy "owner1" true)
             Expect.equal a.Notices.Head "Nobody disables their own account." "not oneself"
+
+        testCase "guessing is slowed: ten different wrong passwords shut an account for a quarter of an hour" <| fun () ->
+            let server, a = company ()
+            let code = a.State.Code
+            let right (login: string) = Account.verifier (password + "|" + Account.salt policy code login)
+            let ask (login: string) (proof: string) =
+                fst (server.Handle([ Wire.CodeHeader, code; Wire.UserHeader, login; Wire.ProofHeader, proof ], "{\"since\":0}"))
+            for _ in 1 .. 20 do Expect.equal (ask "owner1" "stale") 401 "a device with an old password asks again and again"
+            Expect.equal (ask "owner1" (right "owner1")) 200 "which is one guess"
+            for i in 1 .. 9 do ask "owner1" ("guess" + string i) |> ignore
+            Expect.equal (ask "owner1" (right "owner1")) 429 "ten guesses: the right one has to wait too"
+            Expect.equal (ask "owner1" "guess10") 429 "and no more are looked at"
+            Expect.equal (ask "clerk1" (right "clerk1")) 200 "other accounts go on"
+            server.Wait 15
+            Expect.equal (ask "owner1" (right "owner1")) 200 "after the pause"
 
         testCase "a request without a code, a login and a proof is refused" <| fun () ->
             let server = Server()

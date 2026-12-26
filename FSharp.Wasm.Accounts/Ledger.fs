@@ -3,14 +3,16 @@ namespace FSharp.Wasm.Accounts
 open System
 open FSharp.Wasm.Data
 
-/// The keys and values of a server.  Two requests for one set of records must not run into each other: the host runs one at a time, or repeats one whose write lost.
+/// The keys and values of a server, and its clock (milliseconds since 1970).  Two requests for one set of records must not run into each other: the host runs one at a time,
+/// or repeats one whose write lost.
 type Table =
     { Get: string -> string option
-      Put: string -> string -> unit }
+      Put: string -> string -> unit
+      Now: unit -> float }
 
 /// The server: per set of records its accounts, a list of sealed entries that only grows, and the actors it has handed out.
-/// Keys: `s/<code>/users`, `s/<code>/head`, `s/<code>/<n>` ("compartment author blob"), `s/<code>/actors`.
-/// It holds devices to the roles: a person is handed only the kinds of data they read, and only what they write is kept.
+/// Keys: `s/<code>/users`, `s/<code>/head`, `s/<code>/<n>` ("compartment author blob"), `s/<code>/actors`, `s/<code>/miss/<login>`.
+/// It holds devices to the roles: a person is handed only the kinds of data they read, and only what they write is kept.  Guessing a password is slowed per account.
 [<RequireQualifiedAccess>]
 module Ledger =
 
@@ -21,6 +23,13 @@ module Ledger =
     /// What one set of records can hold: far above years of use, low enough that a runaway client cannot fill a store without end.
     [<Literal>]
     let private MostEntries = 100000
+
+    /// So many different wrong passwords within so many minutes, and the account takes no sign-in until they have passed.
+    [<Literal>]
+    let private Guesses = 10
+
+    [<Literal>]
+    let private Pause = 15
 
     /// A code names the keys of a set of records: long, and nothing that could leave them.
     let validCode (code: string) : bool =
@@ -86,12 +95,37 @@ module Ledger =
                     elif not (next |> List.exists (fun a -> p.Manages a.Role && not a.Disabled)) then Error(409, "a " + p.Noun + " keeps one active " + manager)
                     else Ok(next |> List.find (fun u -> u.Login = login), next)
 
+    /// Count the wrong passwords of one account.  The same one again is a device that still has the old password, not another guess; a right one does not reset the count,
+    /// or whoever guesses would go on for as long as the owner keeps synchronising.
+    let private guarded (table: Table) (key: string) (proof: string) (admit: unit -> Result<'a, int * string>) : Result<'a, int * string> =
+        let now = int (table.Now() / 60000.0)
+        let count, since, last =
+            match (table.Get key |> Option.defaultValue "").Split(' ') with
+            | [| count; since; last |] ->
+                match Numbers.parseInt count, Numbers.parseInt since with
+                | Some count, Some since when now - since < Pause -> count, since, last
+                | _ -> 0, now, ""
+            | _ -> 0, now, ""
+        if count >= Guesses then Error(429, "too many wrong passwords: try again in " + string Pause + " minutes")
+        else
+            match admit () with
+            | Error(401, _) as denied ->
+                let tried = Account.verifier proof
+                if tried <> last then table.Put key (String.concat " " [ string (count + 1); string since; tried ])
+                denied
+            | other -> other
+
     /// What a push does: the answer, or a status and the reason.
     let exchange (p: Policy<'r, 'c>) (table: Table) (code: string) (login: string) (proof: string) (push: Push<'r, 'c>) : Result<Answer<'r, 'c>, int * string> =
         let space = "s/" + code + "/"
         let head = table.Get(space + "head") |> Option.bind Numbers.parseInt |> Option.defaultValue 0
         let users = readUsers p table space
-        match admit p users login proof push.Accounts with
+        let admitted () = admit p users login proof push.Accounts
+        // counted for accounts that exist only: a client cannot fill the store with names it made up
+        let outcome =
+            if users |> List.exists (fun u -> u.Login = login) then guarded table (space + "miss/" + login) proof admitted
+            else admitted ()
+        match outcome with
         | Error e -> Error e
         | Ok _ when push.Since < 0 || push.Since > head -> Error(409, "the " + p.Noun + " does not have that many entries")
         | Ok _ when push.Entries |> List.exists (fun e -> e.Blob.Length > Wire.LongestEntry) -> Error(413, "entry too long")
