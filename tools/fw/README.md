@@ -1,7 +1,9 @@
 # tools/fw: one set of build scripts for every repository
 
-Every repository of the platform carries the core as the submodule `lib/fsharp-wasm-core`, so the scripts that build and test it live here, once, and a repository's `build/` folder has three
-wrappers of a few lines each. Measured 2026-12-22 before this: `build/compile.sh` in 2 variants, `build/env.sh` in 6 and `build/test.sh` in 6 across 9 repositories, written by copying.
+The repositories of the platform no longer carry each other as submodules: the layers are packages at one version, the compiler is a .NET tool, the glue is an npm package (AGENTS.md of the compiler repository,
+sections 14 and 16). What is shared between repositories is the **build and test scripts** of this folder and the tools that change a repository (`to-packages.mjs`, `with-latest.mjs`), and `latest.sh`, which makes
+a build use the latest state of the layers instead of their release: on a disk and in CI by the same script. Measured 2026-12-22 before the scripts were shared: `build/compile.sh` in 2 variants, `build/env.sh` in 6
+and `build/test.sh` in 6 across 9 repositories, written by copying.
 
 | script | what it does | the wrapper in a repository |
 |---|---|---|
