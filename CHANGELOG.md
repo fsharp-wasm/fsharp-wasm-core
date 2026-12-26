@@ -14,7 +14,7 @@ All notable changes to this project are documented here.
 
 ### Added
 - 2026-12-26: **`FSharp.Wasm.Api`**: a JSON API as one contract (codecs with JSON Schema, typed routes, dispatcher, client, OpenAPI 3.1, MCP tools), [docs/api.md](docs/api.md). Needs a compiler of 2026-12-26 or later for WebAssembly GC.
-- 2026-12-26: `FSharp.Wasm.Persist.JsonTree` (a persistent JSON document: pointers, merge patch, diff) and `StrMap.diff`.
+- 2026-12-26: `FSharp.Wasm.Persist.JsonTree` (a persistent JSON document: pointers, merge patch, diff) and `StrMap.diff`. For WebAssembly GC, `JsonTree` needs a compiler of 2026-12-26 or later: with 0.2.3-preview the module of a program that calls `tryFind` does not validate (measured); `Vec`, `IntMap` and `StrMap` are unaffected.
 - 2026-12-26: `FSharp.Wasm.Accounts`: guessing a password is slowed (ten different wrong ones shut the account for 15 minutes, answered 429).  Breaking: `Ledger.Table` has a clock, `Now`.
 - 2026-12-25: `Format.editable` of `FSharp.Wasm.Frame`: an amount as it is typed or copied, in whole cents and without separators.  First user: the accounting grid, whose plan cells opened with the float of a sum (`784049.3600000002`).
 - 2026-12-25: the functions of `List`, `Array` and `Seq` that no program could call: by index (`insertAt`, `removeAt`, `updateAt`, `insertManyAt`, `removeManyAt`), from the back, `scan`, `map3`, `permute`, `transpose`, `mapFoldBack` and the rest (`Collections/Seq.fs` is new; they need the compiler of the same date).
