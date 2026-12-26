@@ -364,6 +364,11 @@ let strMap =
             Expect.isTrue (a = b) "the same bindings"
             Expect.isFalse (a = StrMap.add "y" 9 b) "a value changed"
             Expect.isTrue (StrMap.remove "q" a = a) "a key that was not there"
+        testCase "also when two of the keys share a hash" <| fun () ->
+            Expect.equal (StrMap.hash "k4uzx") (StrMap.hash "kf2ad") "the two keys collide"
+            let a = StrMap.ofSeq [ "k4uzx", 1; "kf2ad", 2 ]
+            let b = StrMap.ofSeq [ "kf2ad", 2; "k4uzx", 1 ]
+            Expect.isTrue (a = b) "the order of insertion does not show"
     ]
 
 let suites = [ vec; sharing; intMap; intMapSharing; journal; equality; strMap ]
