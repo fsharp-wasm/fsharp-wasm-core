@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// doctor.mjs [root=..] [--json] — how the repositories of the platform stand against each other, read from the checkouts side by side (nothing is fetched; fetch first for the newest heads).
+// doctor.mjs [root=..] [--json] — how the repositories of the platform stand against the last release, read from the checkouts side by side (nothing is fetched; fetch first, with the tags, for the newest state).
 //
-// For every repository: how far each pinned layer (`lib/fsharp-wasm-core`, `lib/graphics`, `lib/gui`, `lib/runtime`, `lib/wasmecto`) is behind the `develop` of that layer's own checkout, which compiler its CI
-// builds with (`COMPILER_REF` in .github/workflows/ci.yml) and how far that is behind the compiler's `develop`, and whether its `build/env.sh`, `compile.sh` and `test.sh` are the wrappers of the shared scripts
-// (tools/fw) or copies.  A pin that is far behind is a repository that does not get what the layer fixed; a copy is a script nobody keeps in step.
+// AGENTS.md section 16: a repository names what it builds with by version.  For every repository this says which versions it names (the platform's libraries `FwVersion`, the test framework `WasmectoVersion`, the
+// compiler tool of .config/dotnet-tools.json, @fsharp-wasm/runtime of package.json, the release tag of the runner of the suites in ci.yml) against the newest release tag of the base library, whether it still carries
+// submodules (a layer of ours as a submodule is a finding; the compiler's own host is not), whether its CI has the second leg (`latest`), and whether its build scripts call the compiler as ${FW_WASM:-...}.
+// A version behind the release is a repository that does not get what the layers fixed; a repository without the latest leg does not see the errors of the layers' develop.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -12,32 +13,40 @@ const args = process.argv.slice(2);
 const json = args.includes("--json");
 const root = resolve(args.find((a) => !a.startsWith("--")) ?? "..");
 const git = (dir, ...a) => { try { return execFileSync("git", ["-C", dir, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
-const LAYERS = { "lib/fsharp-wasm-core": "fsharp-wasm-core", "lib/graphics": "fsharp-wasm-graphics", "lib/gui": "fsharp-wasm-gui", "lib/runtime": "fsharp-wasm-runtime", "lib/wasmecto": "fsharp-wasmecto" };
-const compiler = join(root, "fsharp-wasm");
-const head = (dir) => git(dir, "rev-parse", "refs/remotes/origin/develop") || git(dir, "rev-parse", "develop");
-const behind = (dir, pin) => { const h = head(dir); if (!pin || !h) return null; const n = git(dir, "rev-list", "--count", `${pin}..${h}`); return n === "" ? null : Number(n); };
+const read = (p) => (existsSync(p) ? readFileSync(p, "utf8") : "");
+const semver = (v) => v.replace(/^v/, "").split(/[.-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : 0));
+const newest = (dir) => git(dir, "tag", "--list", "v*").split("\n").filter(Boolean).map((t) => t.replace(/^v/, "")).sort((a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; })[0];
+const release = newest(join(root, "fsharp-wasm-core")) ?? newest(join(root, "fsharp-wasm")) ?? "?";
+const prop = (text, name) => text.match(new RegExp(`<${name}[^>]*>([^<]*)</${name}>`))?.[1];
 
 const rows = [];
 for (const name of readdirSync(root).sort()) {
   const dir = join(root, name);
-  if (!existsSync(join(dir, ".git")) || !(name.startsWith("fsharp-wasm") || name === "amano.tui" || name === "fsharp-glyph-aura") || name === "fsharp-wasm") continue;
-  const pins = {};
-  for (const [path, layerRepo] of Object.entries(LAYERS)) {
-    const line = git(dir, "ls-tree", "HEAD", path);                       // "160000 commit <sha>\tlib/…"
-    const pin = line.split(/\s+/)[2];
-    if (pin) pins[path.slice(4)] = { pin: pin.slice(0, 7), behind: behind(join(root, layerRepo), pin) };
-  }
-  const ci = join(dir, ".github/workflows/ci.yml");
-  const ref = existsSync(ci) ? readFileSync(ci, "utf8").match(/COMPILER_REF:\s*([0-9a-f]{7,40})/)?.[1] : undefined;
-  const script = (f) => { const p = join(dir, "build", f); return existsSync(p) ? (/tools\/fw\//.test(readFileSync(p, "utf8")) ? "shared" : "copy") : "-"; };
-  rows.push({ repo: name, pins, compiler: ref ? { ref: ref.slice(0, 7), behind: behind(compiler, ref) } : null, env: script("env.sh"), compile: script("compile.sh"), test: script("test.sh") });
+  if (!existsSync(join(dir, ".git")) || !(name.startsWith("fsharp-wasm") || name === "amano.tui" || name === "fsharp-glyph-aura")) continue;
+  const targets = read(join(dir, "Directory.Build.targets"));
+  const ci = read(join(dir, ".github/workflows/ci.yml"));
+  const tool = name === "fsharp-wasm" ? undefined : read(join(dir, ".config/dotnet-tools.json")).match(/"version":\s*"([^"]+)"/)?.[1];   // the compiler's own manifest names other tools
+  const runtime = read(join(dir, "package.json")).match(/"@fsharp-wasm\/runtime":\s*"([^"]+)"/)?.[1];
+  const modules = [...read(join(dir, ".gitmodules")).matchAll(/path = (\S+)/g)].map((m) => m[1]);
+  const scripts = existsSync(join(dir, "build")) ? readdirSync(join(dir, "build")).filter((f) => f.endsWith(".sh")).map((f) => read(join(dir, "build", f))) : [];
+  rows.push({
+    repo: name,
+    fw: prop(targets, "FwVersion"), wasmecto: prop(targets, "WasmectoVersion"), tool, runtime,
+    runner: ci.match(/ref:\s*v(0\.\d+\.\d+[^\s]*)/)?.[1],
+    submodules: name === "fsharp-wasm" ? [] : modules,         // the compiler's own host (the F# fork, Fable, core) is pinned by commit by design
+    latestLeg: ci && (prop(targets, "FwVersion") || tool || runtime) ? ci.includes("latest.sh") : null,   // only a repository that names versions has a latest to see
+    fwWasm: scripts.some((s) => s.includes("dotnet fsharp-wasm")) ? scripts.some((s) => s.includes("FW_WASM")) : null,
+  });
 }
-if (json) { console.log(JSON.stringify({ generatedOn: new Date().toISOString().slice(0, 10), rows }, null, 1)); process.exit(0); }
-const n = (b) => (b === null ? "?" : b === 0 ? "current" : `${b} behind`);
-console.log(`the platform, ${new Date().toISOString().slice(0, 10)} (heads are the develop of each layer's checkout under ${root})\n`);
+if (json) { console.log(JSON.stringify({ generatedOn: new Date().toISOString().slice(0, 10), release, rows }, null, 1)); process.exit(0); }
+const v = (x) => (x === undefined ? "" : x === release ? `${x} ✓` : `${x} (≠ ${release})`);
+console.log(`the platform, ${new Date().toISOString().slice(0, 10)}: newest release tag of the base library ${release} (checkouts under ${root})\n`);
 for (const r of rows) {
-  const pins = Object.entries(r.pins).map(([l, p]) => `${l} ${p.pin} ${n(p.behind)}`).join(" · ") || "no layers";
-  console.log(`${r.repo.padEnd(26)} ${pins}${r.compiler ? ` · compiler ${r.compiler.ref} ${n(r.compiler.behind)}` : ""} · scripts: env ${r.env}, compile ${r.compile}, test ${r.test}`);
+  const named = [["FwVersion", r.fw], ["Wasmecto", r.wasmecto], ["tool", r.tool], ["npm runtime", r.runtime], ["runner", r.runner]].filter(([, x]) => x !== undefined).map(([k, x]) => `${k} ${v(x)}`).join(" · ");
+  const flags = [r.submodules.length ? `SUBMODULES ${r.submodules.join(",")}` : null, r.latestLeg === false ? "no latest leg" : null, r.fwWasm === false ? "scripts without FW_WASM" : null].filter(Boolean).join(" · ");
+  console.log(`${r.repo.padEnd(26)} ${named || "names no versions"}${flags ? `  !! ${flags}` : ""}`);
 }
-const copies = rows.filter((r) => [r.env, r.compile, r.test].includes("copy")).map((r) => r.repo);
-console.log(`\n${rows.length - copies.length} of ${rows.length} repositories have no copied build script${copies.length ? `; copies in: ${copies.join(", ")}` : ""}`);
+const stale = rows.filter((r) => [r.fw, r.wasmecto, r.tool, r.runtime, r.runner].some((x) => x !== undefined && x !== release));
+const modules = rows.filter((r) => r.submodules.length).map((r) => r.repo);
+console.log(`\n${rows.length - stale.length} of ${rows.length} repositories name the release only${stale.length ? `; behind: ${stale.map((r) => r.repo).join(", ")}` : ""}`);
+console.log(modules.length ? `submodules left in: ${modules.join(", ")}` : "no repository carries a submodule");

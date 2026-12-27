@@ -4,13 +4,19 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- 2026-12-26: `FSharp.Wasm.Persist.StrMap`: two keys of one hash stayed in the order they were added, so two maps with the same entries could be unequal.
+- 2026-12-26: `FSharp.Wasm.Store.Files.Http` sent every body as `text/plain`, whatever `Content-Type` the request named, and gave a request without a body an empty content. An API that reads JSON refused it (found building fsharp-wasm-finance-connectors).
+
 ### Changed
 - 2026-12-26: `tools/fw`: `feed.sh` and `latest.sh` pack the backend too (its portable server libraries are packable; `to-packages.mjs` leaves the submodule until they are released); `site.mjs` moved
   to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).
 
 ### Added
-- 2026-12-25: `Format.editable` of `FSharp.Wasm.Frame`: an amount as it is typed or copied, in whole cents and without separators.  First user: the accounting grid, whose plan cells opened with the float of a sum (`784049.3600000002`).
+- 2026-12-26: **`FSharp.Wasm.Api`**: a JSON API as one contract (codecs with JSON Schema, typed routes, dispatcher, client, OpenAPI 3.1, MCP tools), [docs/api.md](docs/api.md). Needs a compiler of 2026-12-26 or later for WebAssembly GC.
+- 2026-12-26: `FSharp.Wasm.Persist.JsonTree` (a persistent JSON document: pointers, merge patch, diff) and `StrMap.diff`. For WebAssembly GC, `JsonTree` needs a compiler of 2026-12-26 or later: with 0.2.3-preview the module of a program that calls `tryFind` does not validate (measured); `Vec`, `IntMap` and `StrMap` are unaffected.
 - 2026-12-26: `FSharp.Wasm.Accounts`: guessing a password is slowed (ten different wrong ones shut the account for 15 minutes, answered 429).  Breaking: `Ledger.Table` has a clock, `Now`.
+- 2026-12-25: `Format.editable` of `FSharp.Wasm.Frame`: an amount as it is typed or copied, in whole cents and without separators.  First user: the accounting grid, whose plan cells opened with the float of a sum (`784049.3600000002`).
 - 2026-12-25: the functions of `List`, `Array` and `Seq` that no program could call: by index (`insertAt`, `removeAt`, `updateAt`, `insertManyAt`, `removeManyAt`), from the back, `scan`, `map3`, `permute`, `transpose`, `mapFoldBack` and the rest (`Collections/Seq.fs` is new; they need the compiler of the same date).
 - 2026-12-25: `FSharp.Wasm.Registers`: registers as data (columns, links, codes, typed values, derived columns, pivots), from the school application, generic over its union of registers and its compartments.
 - 2026-12-25: **`FSharp.Wasm.Qr`**: QR codes (byte mode, all versions and levels), under .NET and as WebAssembly GC.

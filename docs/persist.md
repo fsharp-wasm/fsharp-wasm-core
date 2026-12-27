@@ -36,6 +36,19 @@ with one leaf is that leaf (`remove` tidies); that is what lets `diff` compare t
 Keys are `int`s on purpose: the state tree and the event tree of an application share one dense id space, so a parallel map keyed by the same ids has the same shape for the same keys and the same cost.
 A key of another type is mapped to an id by the program (an interned name, a slot number).
 
+## `StrMap<'T>`
+
+A persistent map from text: an `IntMap` keyed by a hash of the text, each slot holding the keys that share it in ordinal order, so that two maps with the same entries are equal whatever the order of insertion
+(fixed 2026-12-26: two keys of one hash stayed in insertion order). `StrMap.diff equal older newer` is `IntMap.diff` by key.
+
+## `JsonTree`
+
+A JSON document that is held and edited, on the structures above: `Obj of StrMap<JsonTree> | Arr of Vec<JsonTree> | …`. Places are JSON Pointers (RFC 6901): `tryFind`, `set` (`-` appends), `remove`; `merge` is a JSON
+Merge Patch (RFC 7386); `diff` names the places that differ and skips what two versions share. An object has no member order (`toJson` writes by key; of two equal keys the last wins).
+
+Which of the three is the model: `FSharp.Wasm.Data.Json` is the wire and the parsed text, `JsonTree` is a held value of open shape (a setting, a payload of others, a document whose schema the program does not
+know), `Graph.Doc` is the document of an application ([data-layer.md](data-layer.md)). A shape the program does know is a record with a codec ([api.md](api.md)). Not measured: time and memory of `JsonTree`.
+
 `Map` of the base library is a binary search tree without rebalancing (found by reading `Collections/Map.fs`, 2026-12-17; not measured): ascending keys make it a chain, so it is not what a state of this size should be kept in.
 
 ### Measured (2026-12-17, .NET, 1 000 000 `int`s, Release)
