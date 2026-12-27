@@ -11,7 +11,7 @@
        the BCL types.)  Import it from the ROOT of a dependency graph: the files must precede everything that uses them.
 
        A program that wants only part of the library sets `FSharpWasmCoreOnly` to the groups it needs
-       (Interop;Bcl;Option;Result;Collections;Lists;Math); the default is Collections, which is what programs need to share.
+       (Interop;Bcl;Option;Result;Collections;Lists;Math;Unicode); the default is Collections, which is what programs need to share.
        The exception classes come with Collections too: what a collection raises is then a class a handler can name.
        Bcl is the System.* surface written in F# (Exception types, System.Math, interfaces, Task, runtime helpers). -->
   <PropertyGroup>
@@ -35,6 +35,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Collections/ListHelpers.fs"                  Condition="$(FSharpWasmCoreOnly.Contains('Lists'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math/MathHelpers.fs"                         Condition="$(FSharpWasmCoreOnly.Contains('Math'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math/ParseHelpers.fs"                        Condition="$(FSharpWasmCoreOnly.Contains('Math'))" />
+    <Compile Include="$(MSBuildThisFileDirectory)Text/Unicode.fs"                             Condition="$(FSharpWasmCoreOnly.Contains('Unicode'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Task.fs"                                     Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
     <Compile Include="$(MSBuildThisFileDirectory)RuntimeHelper.fs"                            Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
   </ItemGroup>
