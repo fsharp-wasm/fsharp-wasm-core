@@ -150,6 +150,29 @@ let private readPdf (data: byte[]) =
     | Ok d -> d
     | Error e -> failwith e
 
+let private templates =
+    let merge : Merge =
+        { Field = fun name -> (match name with "learner" -> Some "Chipo Banda" | "class" -> Some "Sunbirds" | "second" -> Some "" | _ -> None)
+          Table = fun name -> (match name with "fees" -> Some([ "Term", 1.0, false ], [ [ "Term 1" ] ]) | "none" -> Some([ "Term", 1.0, false ], []) | _ -> None) }
+    testList "PdfTemplate" [
+        testCase "headings, paragraphs, labelled values and tables are filled in, a line staying a line" <| fun () ->
+            let items =
+                PdfTemplate.render merge
+                    "# Report of {{learner}}\n\nDear parents of {{learner}},\nwe write about **class** {{class}}.\n\n- Learner: {{learner}}\n- Class: {{ class }}\n- Second guardian: {{second}}\n\n{{table:fees}}\n\n---"
+            Expect.equal
+                items
+                [ PdfItem.Heading "Report of Chipo Banda"
+                  PdfItem.Paragraph "Dear parents of Chipo Banda,\nwe write about class Sunbirds."
+                  PdfItem.Fields [ "Learner", "Chipo Banda"; "Class", "Sunbirds" ]
+                  PdfItem.Table([ "Term", 1.0, false ], [ [ "Term 1" ] ])
+                  PdfItem.Space ]
+                "as written"
+        testCase "what has only empty fields is left out; an unknown name stays and is named" <| fun () ->
+            let text = "Also: {{second}}\n\n{{second}}\n\n{{table:none}}\n\nHello {{lerner}}\n\n1. Bring {{second}}\n2. Bring a pen"
+            Expect.equal (PdfTemplate.render merge text) [ PdfItem.Paragraph "Hello {{lerner}}"; PdfItem.Paragraph "1. Bring a pen" ] "left out, the text around them too"
+            Expect.equal (PdfTemplate.unknown merge text) [ "lerner" ] "the typo"
+    ]
+
 let private written =
     testList "PdfWrite" [
         testCase "the comments of a document are the comments of a review" <| fun () ->
@@ -179,7 +202,8 @@ let private written =
     ]
 
 let suites : Test list =
-    [ written
+    [ templates
+      written
       testList "Data.Inflate" [
           testCase "stored, fixed and dynamic blocks" <| fun () ->
               Expect.equal (unpack stored) "stored, as it is" "stored"

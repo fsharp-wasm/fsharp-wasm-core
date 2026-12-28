@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Store/FSharp.Wasm.Store.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Policy.fs" />

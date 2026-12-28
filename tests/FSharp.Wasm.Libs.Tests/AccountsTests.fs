@@ -33,8 +33,25 @@ type private Server() =
           Now = fun () -> now }
     member _.Wait(minutes: int) = now <- now + float minutes * 60000.0
     member _.Stored : string list = [ for kv in store -> kv.Value ]
-    member _.Handle(headers: (string * string) list, body: string) : int * string =
-        Ledger.handle policy table (fun name -> headers |> List.tryFind (fun (k, _) -> k = name) |> Option.map snd) body
+    /// What the host keeps beside the records, as the edge host does with the server's answer.
+    member val Blobs = Dictionary<string, string>()
+    member val Offline = false with get, set
+    member this.Handle(headers: (string * string) list, body: string) : int * string =
+        let header (name: string) = headers |> List.tryFind (fun (k, _) -> k = name) |> Option.map snd
+        if this.Offline then 0, ""
+        elif (header Wire.FileHeader).IsNone then Ledger.handle policy table header body
+        else
+            match Ledger.file policy table header body.Length with
+            | Error(status, why) -> status, Json.stringify (JObj [ "error", JStr why ])
+            | Ok directive ->
+                let key = directive.Substring(4)
+                if directive.StartsWith "put " then
+                    this.Blobs.[key] <- body
+                    200, ""
+                else
+                    match this.Blobs.TryGetValue key with
+                    | true, blob -> 200, blob
+                    | _ -> 404, ""
 
 let private cut (blob: string) : string * string =
     let at = blob.IndexOf '.'
@@ -124,6 +141,13 @@ type private Device(server: Server, name: string, actor: int) =
             apply (fun _ -> next)
             ""
         | Error why -> why
+
+    member val Shelf = FSharp.Wasm.Store.Store.memory ()
+    member val Files : FileReply list = [] with get, set
+    member this.File(effect: string * string -> FileEffect<Data>) =
+        let code = state.Code
+        let login = state.Me |> Option.map (fun m -> m.Login) |> Option.defaultValue ""
+        driver.Value.Files(this.Shelf, effect (code, login), fun r -> this.Files <- this.Files @ [ r ])
 
     member _.Write(data: Data, text: string) = apply (Session.written 1000L "note" [ data, text ])
     member _.Sync() = apply (Session.sync policy)
@@ -222,6 +246,34 @@ let private accounts =
             Expect.equal (ask "clerk1" (right "clerk1")) 200 "other accounts go on"
             server.Wait 15
             Expect.equal (ask "owner1" (right "owner1")) 200 "after the pause"
+
+        testCase "a file is kept sealed beside the records; who reads its kind of data opens it, and nobody else" <| fun () ->
+            let server, a = company ()
+            let b = joined server a
+            let shelf (d: Device) (prefix: string) =
+                let mutable found : string list = []
+                d.Shelf.Keys prefix (function Ok keys -> found <- keys | Error _ -> ())
+                found
+            server.Offline <- true
+            a.File(fun _ -> FileEffect.Keep(Shared, "plan-1", "the floor plan"))
+            a.File(fun _ -> FileEffect.Keep(Money, "slip-1", "the pay slip"))
+            a.File(FileEffect.Send)
+            Expect.equal (a.Files, shelf a "out/") ([ FileReply.Kept "plan-1"; FileReply.Kept "slip-1" ], [ "out/money/slip-1"; "out/shared/plan-1" ]) "without a server they wait"
+            server.Offline <- false
+            a.File(FileEffect.Send)
+            Expect.equal (shelf a "out/", shelf a "file/") ([], [ "file/money/slip-1"; "file/shared/plan-1" ]) "sent"
+            Expect.isTrue (server.Blobs.Count = 2 && server.Blobs.Values |> Seq.forall (fun blob -> blob.IndexOf "floor plan" < 0 && blob.IndexOf "pay slip" < 0)) "sealed"
+            b.File(fun (code, login) -> FileEffect.Fetch(code, login, Shared, "plan-1", true))
+            b.File(fun (code, login) -> FileEffect.Fetch(code, login, Money, "slip-1", true))
+            b.File(fun (code, login) -> FileEffect.Fetch(code, login, Shared, "gone", true))
+            Expect.equal b.Files
+                [ FileReply.Opened("plan-1", "the floor plan")
+                  FileReply.Lost("slip-1", "No key for money.")
+                  FileReply.Lost("gone", "The file is not on the server yet: the device that added it has to connect.") ]
+                "the clerk reads what is shared"
+            server.Offline <- true
+            b.File(fun (code, login) -> FileEffect.Fetch(code, login, Shared, "plan-1", true))
+            Expect.equal (List.last b.Files) (FileReply.Opened("plan-1", "the floor plan")) "what was opened once is on the device"
 
         testCase "a request without a code, a login and a proof is refused" <| fun () ->
             let server = Server()
