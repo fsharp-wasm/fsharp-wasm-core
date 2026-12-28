@@ -21,6 +21,7 @@
     <Compile Include="PdfFonts.fs" />
     <Compile Include="Pdf.fs" />
     <Compile Include="PdfWrite.fs" />
+    <Compile Include="PdfTemplate.fs" />
     <Compile Include="Reviews.fs" />
   </ItemGroup>
   <ItemGroup>

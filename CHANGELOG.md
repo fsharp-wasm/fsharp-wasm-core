@@ -14,6 +14,8 @@ All notable changes to this project are documented here.
   to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).
 
 ### Added
+- **`PdfTemplate` in `FSharp.Wasm.Documents`** (2026-12-28): a paper from a text a person can edit: Markdown with `{{field}}` and a paragraph `{{table:name}}`; lines stay lines, a list of `Label: value` items is set as fields,
+  and a block whose fields are all empty is left out. First user: the print templates of fsharp-wasm-teach.
 - **Files in `FSharp.Wasm.Accounts`** (2026-12-28): `Driver.Files` keeps a file sealed on the device (`FileEffect.Keep`), hands it to the server (`Send`) and opens it (`Fetch`), beside the records and not in them;
   `Ledger.file` holds a request to the role and answers where the host is to keep it (`Wire.FileHeader`, at most `Wire.LargestFile` bytes). First user: the documents of fsharp-wasm-teach.
 - 2026-12-27: `Base64.decode`, `encodeUrl` and `decodeUrl`, and `Sha256.hmac`, `equal` and `toHex` (`FSharp.Wasm.Data`). First user: fsharp-wasm-auth.
