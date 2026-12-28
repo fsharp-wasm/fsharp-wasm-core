@@ -29,6 +29,7 @@ once already (JSON: the backend and the newsletter each had a parser; `FSharp.Wa
 
 | copy | where | state |
 |---|---|---|
+| authentication: identities, capabilities, tokens, middleware | fsharp-wasm-backend and fsharp-wasm-auth (`FSharp.Wasm.Auth` both) | **merged 2026-12-28** into fsharp-wasm-auth, portable; the backend's project goes once the package is released (its tests moved along); `PatchFilter` stays in the backend (needs GGBP). `FSharp.Wasm.Accounts` (core: local accounts and roles) is another thing, not a copy |
 | JSON parser and writer | fsharp-wasm-backend (`FSharp.Wasm.Server`) and fsharp-wasm-newsletter | merged into `FSharp.Wasm.Data`, both build on it |
 | typed CSS and HTML for email | newsletter | moved to `FSharp.Wasm.Ui` |
 | the undo log (snapshots of document and profile, typing folded) | `Newsletter.Studio` | to become `FSharp.Wasm.Edit.History`: its 53 checks are the characterisation (step 2); the widget editor has no undo at all and gets it from the same code |
