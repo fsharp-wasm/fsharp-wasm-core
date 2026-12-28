@@ -57,6 +57,14 @@ module Wire =
     [<Literal>]
     let LongestEntry = 900000
 
+    /// A request for a file instead of a push: "put <compartment> <id>" with the sealed file as the body, or "get <compartment> <id>".
+    [<Literal>]
+    let FileHeader = "x-file"
+
+    /// The largest file, in bytes: sealed from its base64 it stays below `LongestEntry`.
+    [<Literal>]
+    let LargestFile = 500000
+
     let entry (p: Policy<'r, 'c>) (e: Entry<'c>) : Json =
         JObj [ "author", JStr e.Author; "compartment", JStr(Policy.compartment p e.Compartment); "blob", JStr e.Blob ]
 

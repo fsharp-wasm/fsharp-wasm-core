@@ -115,17 +115,37 @@ module Ledger =
                 denied
             | other -> other
 
+    /// Who asks, behind the slowing of guesses: counted for accounts that exist only, so a client cannot fill the store with names it made up.
+    let private authenticate (p: Policy<'r, 'c>) (table: Table) (space: string) (users: Account<'r> list) (login: string) (proof: string) (changes: Account<'r> list) =
+        let admitted () = admit p users login proof changes
+        if users |> List.exists (fun u -> u.Login = login) then guarded table (space + "miss/" + login) proof admitted
+        else admitted ()
+
+    let private validId (id: string) : bool =
+        id.Length > 0 && id.Length <= 64 && id |> Seq.forall (fun c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c = '-')
+
+    /// May this person store or read a file of a kind of data (`Wire.FileHeader`)?  The ledger holds no file: it answers with what its host is to do with its blob store,
+    /// "put <key>" or "get <key>".  `size`: the length of the body.
+    let file (p: Policy<'r, 'c>) (table: Table) (header: string -> string option) (size: int) : Result<string, int * string> =
+        match header Wire.CodeHeader, header Wire.UserHeader, header Wire.ProofHeader, header Wire.FileHeader |> Option.map (fun v -> v.Split(' ')) with
+        | Some code, Some login, Some proof, Some [| verb; key; id |] when validCode code && Account.validLogin login && validId id && (verb = "put" || verb = "get") ->
+            let space = "s/" + code + "/"
+            match authenticate p table space (readUsers p table space) login proof [], Policy.compartmentOfKey p key with
+            | Error e, _ -> Error e
+            | _, None -> Error(400, "no such kind of data")
+            | Ok(me, _), Some c ->
+                let right = p.Grant me.Role c
+                if right = Right.Hidden || (verb = "put" && right <> Right.Write) then Error(403, "your role does not allow this")
+                elif size > Wire.LongestEntry then Error(413, "the file is too large")
+                else Ok(verb + " " + space + "file/" + key + "/" + id)
+        | _ -> Error(400, "a " + p.Noun + " code, a login, a proof and a file are needed")
+
     /// What a push does: the answer, or a status and the reason.
     let exchange (p: Policy<'r, 'c>) (table: Table) (code: string) (login: string) (proof: string) (push: Push<'r, 'c>) : Result<Answer<'r, 'c>, int * string> =
         let space = "s/" + code + "/"
         let head = table.Get(space + "head") |> Option.bind Numbers.parseInt |> Option.defaultValue 0
         let users = readUsers p table space
-        let admitted () = admit p users login proof push.Accounts
-        // counted for accounts that exist only: a client cannot fill the store with names it made up
-        let outcome =
-            if users |> List.exists (fun u -> u.Login = login) then guarded table (space + "miss/" + login) proof admitted
-            else admitted ()
-        match outcome with
+        match authenticate p table space users login proof push.Accounts with
         | Error e -> Error e
         | Ok _ when push.Since < 0 || push.Since > head -> Error(409, "the " + p.Noun + " does not have that many entries")
         | Ok _ when push.Entries |> List.exists (fun e -> e.Blob.Length > Wire.LongestEntry) -> Error(413, "entry too long")

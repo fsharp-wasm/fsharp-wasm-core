@@ -24,6 +24,23 @@ type Ports =
       /// headers and body to `Wire.Path`; answered with the status (0: not reached) and the text
       Post: (string * string) list -> string -> (int -> string -> unit) -> unit }
 
+/// What an application asks for with its files (`Driver.Files`): sealed like its records, but kept beside them and fetched when they are opened.
+[<RequireQualifiedAccess>]
+type FileEffect<'c> =
+    /// seal a file (its content as text, base64 for bytes) and keep it on the device, where it waits for `Send`
+    | Keep of compartment: 'c * id: string * content: string
+    /// hand the server every file that waits
+    | Send of code: string * login: string
+    /// open a file: from the device, or else from the server
+    | Fetch of code: string * login: string * compartment: 'c * id: string * synced: bool
+
+[<RequireQualifiedAccess>]
+type FileReply =
+    | Kept of id: string
+    | Sent of id: string
+    | Opened of id: string * content: string
+    | Lost of id: string * why: string
+
 /// Carries out the effects of a `Session`.  The keys of a visit and the proof of the password live here and nowhere in a model.
 type Driver<'r, 'c when 'r: equality and 'c: equality>(p: Policy<'r, 'c>, ports: Ports, dispatch: Reply<'r, 'c> -> unit) =
     let crypto = ports.Crypto
@@ -32,6 +49,7 @@ type Driver<'r, 'c when 'r: equality and 'c: equality>(p: Policy<'r, 'c>, ports:
     let mutable proof = ""
     // a visit ends with Forget: what was asked before it is not told after it
     let mutable visit = 0
+    let mutable sending = false
 
     let tell (asked: int) (reply: Reply<'r, 'c>) = if asked = visit then dispatch reply
     let fail (why: string) = dispatch (Reply.Failed why)
@@ -93,6 +111,76 @@ type Driver<'r, 'c when 'r: equality and 'c: equality>(p: Policy<'r, 'c>, ports:
     let equip (code: string) (account: Account<'r>) (password: string) (made: Account<'r> -> string -> unit) =
         proofOf code account.Login password (fun proven ->
             crypto.SealUnder password (keyring (Policy.reads p account.Role)) (fun ring -> made { account with Verifier = Account.verifier proven; Keyring = ring } proven) fail)
+
+    /// The files of the application on `shelf`, the device's store: "out/<compartment>/<id>" waits for the server, "file/<compartment>/<id>" is there too.  Both hold what is sealed.
+    member _.Files(shelf: FSharp.Wasm.Store.Store, effect: FileEffect<'c>, reply: FileReply -> unit) : unit =
+        let asked = visit
+        let tell (r: FileReply) = if asked = visit then reply r
+        let lost (id: string) (why: string) = tell (FileReply.Lost(id, why))
+        let place (compartment: 'c) (id: string) = Policy.compartment p compartment + "/" + id
+        let ask (code: string) (login: string) (verb: string) (compartment: 'c) (id: string) (body: string) (answered: int -> string -> unit) =
+            ports.Post
+                [ Wire.CodeHeader, code; Wire.UserHeader, login; Wire.ProofHeader, proof; Wire.FileHeader, verb + " " + Policy.compartment p compartment + " " + id ]
+                body answered
+        let keyed (compartment: 'c) (id: string) (go: int -> unit) =
+            match keys.TryGetValue compartment with
+            | true, key -> go key
+            | _ -> lost id ("No key for " + Policy.compartment p compartment + ".")
+        match effect with
+        | FileEffect.Keep(compartment, id, content) ->
+            keyed compartment id (fun key ->
+                crypto.Seal key content (fun blob ->
+                    if blob.Length > Wire.LongestEntry then lost id "The file is too large."
+                    else
+                        shelf.Save ("out/" + place compartment id) blob (fun saved ->
+                            match saved with
+                            | Ok() -> tell (FileReply.Kept id)
+                            | Error why -> lost id why)) (lost id))
+        | FileEffect.Send(code, login) ->
+            if not sending then
+                shelf.Keys "out/" (fun found ->
+                    let rec send (waiting: string list) =
+                        match waiting with
+                        | [] -> sending <- false
+                        | key :: rest ->
+                            match key.Split('/') with
+                            | [| _; compartment; id |] ->
+                                shelf.Load key (fun loaded ->
+                                    match loaded, Policy.compartmentOfKey p compartment with
+                                    | Ok(Some blob), Some c when asked = visit ->
+                                        ask code login "put" c id blob (fun status text ->
+                                            if status = 200 then
+                                                shelf.Save ("file/" + place c id) blob (fun _ -> shelf.Remove key (fun _ -> tell (FileReply.Sent id); send rest))
+                                            // offline, or the password no longer holds: all that is left waits
+                                            elif status = 0 || status = 401 then sending <- false
+                                            else
+                                                lost id (why status text)
+                                                send rest)
+                                    | _ -> send rest)
+                            | _ -> send rest
+                    match found with
+                    | Ok waiting ->
+                        sending <- true
+                        send waiting
+                    | Error _ -> ())
+        | FileEffect.Fetch(code, login, compartment, id, synced) ->
+            keyed compartment id (fun key ->
+                let unseal (blob: string) = crypto.Unseal key blob (fun content -> tell (FileReply.Opened(id, content))) (fun _ -> lost id "The file does not open.")
+                let rec find (shelves: string list) =
+                    match shelves with
+                    | name :: others ->
+                        shelf.Load (name + place compartment id) (fun loaded ->
+                            match loaded with
+                            | Ok(Some blob) -> unseal blob
+                            | _ -> find others)
+                    | [] when synced ->
+                        ask code login "get" compartment id "" (fun status text ->
+                            match status with
+                            | 200 -> shelf.Save ("file/" + place compartment id) text (fun _ -> unseal text)
+                            | 404 -> lost id "The file is not on the server yet: the device that added it has to connect."
+                            | _ -> lost id (why status text))
+                    | [] -> lost id "The file is not on this device."
+                find [ "file/"; "out/" ])
 
     member _.Run(effect: Effect<'r, 'c>) : unit =
         let asked = visit
