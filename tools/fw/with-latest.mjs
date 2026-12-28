@@ -4,7 +4,7 @@
 //   node <fsharp-wasm-core>/tools/fw/with-latest.mjs .            # says what it would do
 //   node <fsharp-wasm-core>/tools/fw/with-latest.mjs . --apply    # does it (idempotent)
 //
-// Every job of .github/workflows/ci.yml becomes a matrix of `fw: [pinned, latest]` (only `pinned` for a push to main and a pull request into main), and the `latest` leg
+// Every job of .github/workflows/ci.yml that builds (it has `actions/setup-dotnet`; a deploy job is left alone) becomes a matrix of `fw: [pinned, latest]` (only `pinned` for a push to main and a pull request into main), and the `latest` leg
 //   - clones fsharp-wasm-core and runs tools/fw/latest.sh --fetch right after `actions/setup-dotnet`: the layers of develop are packed into a local feed and named by the environment
 //     (FwVersion, RestoreAdditionalProjectSources), which is all a repository on packages needs;
 //   - links the glue of the runtime checkout right after each `npm install` / `npm ci` of the job;
@@ -54,8 +54,10 @@ const jobEnd = (from) => { let j = from + 1; while (j < lines.length && !/^  [A-
 for (; i <= jobsAt; i++) out.push(lines[i]);
 while (i < lines.length) {
   if (!/^  [A-Za-z0-9_-]+:\s*$/.test(lines[i])) { out.push(lines[i++]); continue; }
-  const end = jobEnd(i); jobs++;
+  const end = jobEnd(i);
   let latestDone = false;
+  if (!lines.slice(i, end).some((l) => /actions\/setup-dotnet/.test(l))) { out.push(...lines.slice(i, end)); i = end; continue; }
+  jobs++;
   out.push(lines[i++]);
   while (i < end) {
     if (/^    runs-on:/.test(lines[i]) && !lines.slice(i, end).some((l) => /^    strategy:/.test(l))) { out.push(lines[i++], ...matrix); continue; }
@@ -65,8 +67,9 @@ while (i < lines.length) {
       const body = step.join('\n');
       if (/actions\/(upload-artifact|upload-pages-artifact)/.test(body)) {
         uploads++;
-        const k = step.findIndex((l) => /^        if:/.test(l));
-        if (k >= 0) step[k] = step[k].replace(/^(\s+if:\s*)(.*)$/, (_, a, c) => `${a}matrix.fw == 'pinned' && ${c.replace(/^\$\{\{\s*|\s*\}\}$/g, '')}`);
+        // the condition of a step may stand on its first line ("      - if:"); a second `if` would make GitHub refuse the whole file
+        const k = step.findIndex((l) => /^(      - |        )if:/.test(l));
+        if (k >= 0) step[k] = step[k].replace(/^(\s+(?:- )?if:\s*)(.*)$/, (_, a, c) => `${a}matrix.fw == 'pinned' && ${c.replace(/^\$\{\{\s*|\s*\}\}$/g, '')}`);
         else { const w = step.findIndex((l, n) => n > 0 && /^        (uses|name|with):/.test(l)); step.splice(w < 0 ? 1 : w, 0, "        if: matrix.fw == 'pinned'"); }
       }
       out.push(...step);
