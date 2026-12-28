@@ -9,10 +9,12 @@ All notable changes to this project are documented here.
 - 2026-12-26: `FSharp.Wasm.Store.Files.Http` sent every body as `text/plain`, whatever `Content-Type` the request named, and gave a request without a body an empty content. An API that reads JSON refused it (found building fsharp-wasm-finance-connectors).
 
 ### Changed
+- 2026-12-27: `tools/fw`: `smoke-pack.sh` (the packages of a repository as an application takes them, compiled to WebAssembly GC) and the finance connectors as a layer of `feed.sh`.
 - 2026-12-26: `tools/fw`: `feed.sh` and `latest.sh` pack the backend too (its portable server libraries are packable; `to-packages.mjs` leaves the submodule until they are released); `site.mjs` moved
   to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).
 
 ### Added
+- 2026-12-27: `Base64.decode`, `encodeUrl` and `decodeUrl`, and `Sha256.hmac`, `equal` and `toHex` (`FSharp.Wasm.Data`). First user: fsharp-wasm-auth.
 - 2026-12-26: **`FSharp.Wasm.Api`**: a JSON API as one contract (codecs with JSON Schema, typed routes, dispatcher, client, OpenAPI 3.1, MCP tools), [docs/api.md](docs/api.md). Needs a compiler of 2026-12-26 or later for WebAssembly GC.
 - 2026-12-26: `FSharp.Wasm.Persist.JsonTree` (a persistent JSON document: pointers, merge patch, diff) and `StrMap.diff`. For WebAssembly GC, `JsonTree` needs a compiler of 2026-12-26 or later: with 0.2.3-preview the module of a program that calls `tryFind` does not validate (measured); `Vec`, `IntMap` and `StrMap` are unaffected.
 - 2026-12-26: `FSharp.Wasm.Accounts`: guessing a password is slowed (ten different wrong ones shut the account for 15 minutes, answered 429).  Breaking: `Ledger.Table` has a clock, `Now`.

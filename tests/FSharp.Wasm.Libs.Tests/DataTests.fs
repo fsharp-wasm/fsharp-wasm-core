@@ -221,8 +221,8 @@ let csv =
     ]
 
 let sha =
-    let hex (bytes: byte[]) = bytes |> Array.map (fun b -> let d = "0123456789abcdef" in string d.[int b >>> 4] + string d.[int b &&& 15]) |> String.concat ""
-    let ofAscii (s: string) = Sha256.hash [| for c in s -> byte c |] |> hex
+    let ascii (s: string) = [| for c in s -> byte c |]
+    let ofAscii (s: string) = Sha256.hash (ascii s) |> Sha256.toHex
     testList "Sha256" [
         testCase "the vectors of FIPS 180-4, and lengths around a block" <| fun () ->
             Expect.equal (ofAscii "") "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" "nothing"
@@ -230,6 +230,35 @@ let sha =
             Expect.equal (ofAscii "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" "two blocks"
             Expect.equal (ofAscii (System.String('a', 64))) "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb" "a whole block"
             Expect.equal (ofAscii (System.String('a', 200))) "c2a908d98f5df987ade41b5fce213067efbcc21ef2240212a41e54b5e7c28ae5" "several"
+        testCase "HMAC: the vectors of RFC 4231, a key longer than a block among them" <| fun () ->
+            let mac (key: byte[]) (data: string) = Sha256.hmac key (ascii data) |> Sha256.toHex
+            Expect.equal (mac (Array.create 20 0x0buy) "Hi There") "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7" "case 1"
+            Expect.equal (mac (ascii "Jefe") "what do ya want for nothing?") "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" "case 2"
+            Expect.equal (mac (Array.create 131 0xaauy) "Test Using Larger Than Block-Size Key - Hash Key First") "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54" "case 6"
+        testCase "digests are equal only when every byte and the length are" <| fun () ->
+            Expect.isTrue (Sha256.equal [| 1uy; 2uy |] [| 1uy; 2uy |]) "same"
+            Expect.isTrue (not (Sha256.equal [| 1uy; 2uy |] [| 1uy; 3uy |])) "a byte"
+            Expect.isTrue (not (Sha256.equal [| 1uy; 2uy |] [| 1uy |])) "a length"
     ]
 
-let suites : Test list = [ numbers; json; money; csv; sha ]
+let base64 =
+    let ascii (s: string) = [| for c in s -> byte c |]
+    testList "Base64" [
+        testCase "the vectors of RFC 4648, there and back" <| fun () ->
+            for plain, coded in [ "", ""; "f", "Zg=="; "fo", "Zm8="; "foo", "Zm9v"; "foob", "Zm9vYg=="; "fooba", "Zm9vYmE="; "foobar", "Zm9vYmFy" ] do
+                Expect.equal (Base64.encode (ascii plain)) coded plain
+                Expect.equal (Base64.decode coded) (Some(ascii plain)) coded
+                Expect.equal (Base64.decodeUrl (Base64.encodeUrl (ascii plain))) (Some(ascii plain)) plain
+        testCase "the URL alphabet, and every byte" <| fun () ->
+            Expect.equal (Base64.encodeUrl [| 0xfbuy; 0xffuy |]) "-_8" "no plus, no slash, no padding"
+            let all = [| for i in 0 .. 255 -> byte i |]
+            Expect.equal (Base64.decode (Base64.encode all)) (Some all) "standard"
+            Expect.equal (Base64.decodeUrl (Base64.encodeUrl all)) (Some all) "url"
+        testCase "what is not an encoding is refused" <| fun () ->
+            for bad in [ "Zg"; "Zg="; "Z==="; "Zm9v\n"; "-_8="; "Zh==" ] do
+                Expect.equal (Base64.decode bad) None bad
+            for bad in [ "Zg=="; "Z"; "+/8"; "Zh" ] do
+                Expect.equal (Base64.decodeUrl bad) None bad
+    ]
+
+let suites : Test list = [ numbers; json; money; csv; sha; base64 ]

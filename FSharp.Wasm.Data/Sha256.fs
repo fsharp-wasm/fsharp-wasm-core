@@ -1,6 +1,6 @@
 namespace FSharp.Wasm.Data
 
-/// SHA-256 (FIPS 180-4): what a server keeps of a secret it only has to recognise, and what names bytes by their content.  Not for passphrases: those are stretched (PBKDF2) where they are typed.
+/// SHA-256 (FIPS 180-4) and HMAC-SHA256 (RFC 2104): what a server keeps of a secret it only has to recognise, what names bytes by their content, and what proves who wrote them.  Not for passphrases: those are stretched (PBKDF2) where they are typed.
 module Sha256 =
 
     let private constants =
@@ -54,3 +54,27 @@ module Sha256 =
         for i in 0 .. 31 do
             out.[i] <- byte ((state.[i / 4] >>> (24 - 8 * (i % 4))) &&& 0xFFu)
         out
+
+    /// The bytes as lower-case hex.
+    let toHex (bytes: byte[]) : string =
+        let digits = "0123456789abcdef"
+        let chars : char[] = Array.zeroCreate (2 * bytes.Length)
+        for i in 0 .. bytes.Length - 1 do
+            chars.[2 * i] <- digits.[int bytes.[i] >>> 4]
+            chars.[2 * i + 1] <- digits.[int bytes.[i] &&& 15]
+        System.String(chars)
+
+    /// HMAC-SHA256 of the data under the key (RFC 2104).  Compare two of them with `equal`.
+    let hmac (key: byte[]) (data: byte[]) : byte[] =
+        let block : byte[] = Array.zeroCreate 64
+        let short = if key.Length > 64 then hash key else key
+        Array.blit short 0 block 0 short.Length
+        let keyed (pad: byte) (message: byte[]) = hash (Array.append (Array.map (fun b -> b ^^^ pad) block) message)
+        keyed 0x5cuy (keyed 0x36uy data)
+
+    /// Equal digests, in a time that does not tell where they differ.
+    let equal (a: byte[]) (b: byte[]) : bool =
+        let mutable differences = a.Length ^^^ b.Length
+        for i in 0 .. (min a.Length b.Length) - 1 do
+            differences <- differences ||| int (a.[i] ^^^ b.[i])
+        differences = 0
