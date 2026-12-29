@@ -13,6 +13,8 @@ All notable changes to this project are documented here.
 - 2026-12-29: element kinds `sheet`, `chart`, `series`, `axis`, `note`, `page`, `frame`. `Names.reference` reads `#name!part`; `broken` also checks the data of a chart's series. `Flow` places a
   `page` on a sheet of its own with its `frame`s where they say, takes a drawing of a chart from its host (`Host.Draw`, `Box.Shape`, `Ink.Rgb`), and `PdfWrite.renderDrawn` puts it on paper. `Flow.hit` and `Flow.caret` map a point of a
   page to the source and back, for editing a template on the page it prints as.
+- 2026-12-29: `DocxWrite.revise`: new text keeps bold, italic, strike, code and links, and a paragraph added or removed before a table or at the end leaves no empty one behind. Found by the new gate
+  `build/office.sh`, in which LibreOffice accepts and rejects every change.
 - 2026-12-29: for a drawing: `PdfWrite.advances` is public, `Flow.Run` has an `Angle` (a turned title), a series refers by `totals` (not `labels`, a flag), and what a drawing puts above the first
   block of a page is no longer dropped.
 - 2026-12-29: `FSharp.Wasm.Documents.DocxWrite`: Word files. `write` makes one from any element tree (headings, lists, tables, links, pictures); `revise` brings the text of an existing file to a

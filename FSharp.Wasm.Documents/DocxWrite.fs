@@ -40,6 +40,46 @@ module DocxWrite =
     let private run (properties: XmlNode list) (children: XmlNode list) =
         el "w:r" [] ((if properties.IsEmpty then [] else [ el "w:rPr" [] properties ]) @ children)
 
+    let private Ns = "http://schemas.openxmlformats.org/"
+    let private Relationship = Ns + "officeDocument/2006/relationships/"
+
+    let private relation (id: string) (kind: string) (target: string) (external: bool) : XmlNode =
+        el "Relationship"
+            ([ "Id", id; "Type", (if kind.StartsWith "http" then kind else Relationship + kind); "Target", target ] @ (if external then [ "TargetMode", "External" ] else []))
+            []
+
+    /// Runs that lead somewhere: to a place in the file by its name, or to an address the package keeps a relation for.
+    let private linked (relate: string -> string) (target: string) (runs: XmlNode list) : XmlNode list =
+        match target with
+        | "" -> runs
+        | name when name.StartsWith "#" -> [ el "w:hyperlink" [ "w:anchor", name.Substring 1 ] runs ]
+        | address -> [ el "w:hyperlink" [ "r:id", relate address ] runs ]
+
+    /// The looks of text: what an element says, and the marks a run has for it.
+    let private Looks : ((Element -> bool) * XmlNode list) list =
+        [ Element.flag "code", [ el "w:rFonts" [ "w:ascii", "Courier New"; "w:hAnsi", "Courier New" ] [] ]
+          Element.flag "bold", [ mark "w:b" ]
+          Element.flag "italic", [ mark "w:i" ]
+          Element.flag "strike", [ mark "w:strike" ]
+          (fun e -> Element.str "link" e <> ""), [ leaf "w:color" "0563C1"; leaf "w:u" "single" ] ]
+
+    /// The order the schema wants the properties of a run in.
+    let private RunOrder =
+        [| "rStyle"; "rFonts"; "b"; "bCs"; "i"; "iCs"; "caps"; "smallCaps"; "strike"; "dstrike"; "outline"; "shadow"; "emboss"; "imprint"; "noProof"; "snapToGrid"; "vanish"; "webHidden"; "color"
+           "spacing"; "w"; "kern"; "position"; "sz"; "szCs"; "highlight"; "u"; "effect"; "bdr"; "shd"; "fitText"; "vertAlign"; "rtl"; "cs"; "em"; "lang"; "eastAsianLayout"; "specVanish"; "oMath" |]
+        |> Array.map ((+) "w:")
+
+    /// The properties of a run taken from the text beside it to `piece`: what tells the two apart is set or unset, everything else stays.
+    let private relook (properties: XmlNode list) (beside: Element voption) (piece: Element) : XmlNode list =
+        Looks
+        |> List.fold (fun (now: XmlNode list) (has, marks) ->
+            let wanted = has piece
+            if wanted = (match beside with ValueSome e -> has e | ValueNone -> false) then now
+            else
+                let others = now |> List.filter (fun p -> marks |> List.forall (fun m -> Xml.name m <> Xml.name p))
+                if wanted then others @ marks else others) properties
+        |> List.sortBy (fun p -> match Array.IndexOf(RunOrder, Xml.name p) with -1 -> RunOrder.Length | at -> at)
+
     // ── The paragraphs of a document of elements ────────────────────────────────
 
     /// One paragraph of paper, wherever it stands in the tree: its runs, and what it is.
@@ -48,13 +88,21 @@ module DocxWrite =
           Role: Element
           /// How deep in lists, and whether that list counts; none outside a list.
           Item: (int * bool) voption }
-        member this.Text =
-            this.Leaves
-            |> List.map (fun e ->
-                if e.Kind = Kind.Break then (if Element.flag "hard" e then "\n" else " ")
-                elif e.Kind = Kind.Image then ""
-                else Element.plainText e)
-            |> String.concat ""
+        /// The elements of the paragraph, each with the text it shows.
+        member this.Shown : (string * Element) list =
+            [ for e in this.Leaves ->
+                (if e.Kind = Kind.Break then (if Element.flag "hard" e then "\n" else " ")
+                 elif e.Kind = Kind.Image then ""
+                 else Element.plainText e),
+                e ]
+        member this.Text = this.Shown |> List.map fst |> String.concat ""
+        /// What lies from `from` up to `upTo` of the text, cut where one element ends and the next begins.
+        member this.Pieces(from: int, upTo: int) : (string * Element) list =
+            let mutable at = 0
+            [ for text, e in this.Shown do
+                  let a, b = max from at, min upTo (at + text.Length)
+                  if a < b then yield text.Substring(a - at, b - a), e
+                  at <- at + text.Length ]
 
     let private lineElements (text: string) (role: Element) =
         [ for line in text.Split('\n') -> { Leaves = [ Element.text line ]; Role = role; Item = ValueNone } ]
@@ -113,26 +161,25 @@ module DocxWrite =
                 walk 0 0 []
         [ for i in 0 .. head - 1 -> i, i ] @ middle @ [ for i in tail - 1 .. -1 .. 0 -> n - 1 - i, m - 1 - i ]
 
-    /// A change of a text: from `At` on, `Removed` units go and `Added` comes.
+    /// A change of a text: from `At` on, `Removed` units go, and `Length` units of the new text from `From` on come.
     [<Struct>]
-    type private Change = { At: int; Removed: int; Added: string }
+    type private Change = { At: int; Removed: int; From: int; Length: int }
 
     let private changes (before: string) (after: string) : Change list =
         let a = tokens before
         let b = tokens after
         let starts = Array.scan (fun at (t: string) -> at + t.Length) 0 a
-        let added (from: int) (upTo: int) = String.Join("", Array.sub b from (upTo - from))
+        let came = Array.scan (fun at (t: string) -> at + t.Length) 0 b
         let found = ResizeArray<Change>()
         let mutable i = 0
         let mutable j = 0
         for x, y in common (fun x y -> a.[x] = b.[y]) a.Length b.Length @ [ a.Length, b.Length ] do
             if x > i || y > j then
-                let next = { At = starts.[i]; Removed = starts.[x] - starts.[i]; Added = added j y }
+                let next = { At = starts.[i]; Removed = starts.[x] - starts.[i]; From = came.[j]; Length = came.[y] - came.[j] }
                 // two changes with only a space between them read as one
                 match (if found.Count = 0 then ValueNone else ValueSome found.[found.Count - 1]) with
                 | ValueSome last when String.IsNullOrWhiteSpace(before.Substring(last.At + last.Removed, next.At - last.At - last.Removed)) ->
-                    let between = before.Substring(last.At + last.Removed, next.At - last.At - last.Removed)
-                    found.[found.Count - 1] <- { At = last.At; Removed = next.At + next.Removed - last.At; Added = last.Added + between + next.Added }
+                    found.[found.Count - 1] <- { last with Removed = next.At + next.Removed - last.At; Length = next.From + next.Length - last.From }
                 | _ -> found.Add next
             i <- x + 1
             j <- y + 1
@@ -166,14 +213,30 @@ module DocxWrite =
 
         member this.Inserted(properties: XmlNode list, text: string) = this.Mark("w:ins", [ run properties (content "w:t" text) ])
 
+    /// The new text of a change as tracked runs, one for each element it comes from: the look of the run it follows, changed by what tells it apart from the text beside it.  `wrappable`: it
+    /// stands in the paragraph itself, where a new link may be put around it.
+    let private fresh (track: Track) (relate: string -> string) (wanted: Paragraph) (change: Change) (look: XmlNode list) (wrappable: bool) : XmlNode list =
+        let upTo = change.From + change.Length
+        let beside =
+            (if change.From > 0 then wanted.Pieces(change.From - 1, change.From) else wanted.Pieces(upTo, upTo + 1))
+            |> List.tryHead
+            |> function
+                | Some(_, e) -> ValueSome e
+                | None -> ValueNone
+        let link (e: Element) = Element.str "link" e
+        wanted.Pieces(change.From, upTo)
+        |> List.collect (fun (text, piece) ->
+            let runs = [ track.Inserted(relook look beside piece, text) ]
+            if wrappable && link piece <> (match beside with ValueSome e -> link e | ValueNone -> "") then linked relate (link piece) runs else runs)
+
     /// The runs of a paragraph with its changes tracked: each run is cut where a change begins or ends, and keeps its look.
-    let private revisedRuns (track: Track) (edits: Change list) (paragraph: XmlNode) : XmlNode =
+    let private revisedRuns (track: Track) (added: Change -> XmlNode list -> bool -> XmlNode list) (edits: Change list) (paragraph: XmlNode) : XmlNode =
         let queue = Queue<Change>()
         for edit in edits do queue.Enqueue edit
         let mutable at = 0
         // the look of the last run that was passed, which new text takes where it follows
         let mutable look : XmlNode list = []
-        let rec walk (node: XmlNode) : XmlNode list =
+        let rec walk (wrappable: bool) (node: XmlNode) : XmlNode list =
             match node with
             | XmlNode.Element("w:r", attributes, children) ->
                 let properties = match Xml.child "w:rPr" node with Some p -> Xml.children p | None -> []
@@ -190,10 +253,10 @@ module DocxWrite =
                         out.Add(track.Mark("w:del", [ run properties (List.ofSeq gone) ]))
                         gone.Clear()
                 let insert (change: Change) =
-                    if change.Added <> "" then
+                    if change.Length > 0 then
                         flushKept ()
                         flushGone ()
-                        out.Add(track.Inserted((if properties.IsEmpty then look else properties), change.Added))
+                        out.AddRange(added change (if properties.IsEmpty then look else properties) wrappable)
                 for child in children do
                     let text = unit child
                     if Xml.name child = "w:rPr" then ()
@@ -227,25 +290,75 @@ module DocxWrite =
                 flushGone ()
                 if not properties.IsEmpty then look <- properties
                 List.ofSeq out
-            | XmlNode.Element(name, attributes, children) when holds name -> [ el name attributes (List.collect walk children) ]
+            | XmlNode.Element(name, attributes, children) when holds name ->
+                let wrappable = wrappable && (name = "w:smartTag" || name = "w:sdt" || name = "w:sdtContent")
+                [ el name attributes (List.collect (walk wrappable) children) ]
             | other -> [ other ]
         match paragraph with
         | XmlNode.Element(name, attributes, children) ->
-            let made = List.collect walk children
+            let made = List.collect (walk true) children
             // what is added at the end of the paragraph
-            el name attributes (made @ [ for c in queue -> track.Inserted(look, c.Added) ])
+            el name attributes (made @ [ for c in queue do yield! added c look true ])
         | text -> text
 
-    /// The paragraph with its mark tracked: a paragraph that is gone, or new, is so with its line end.
-    let private marked (track: Track) (name: string) (paragraph: XmlNode) : XmlNode =
+    let private propertiesOf (paragraph: XmlNode) : XmlNode list =
+        match Xml.child "w:pPr" paragraph with
+        | Some p -> Xml.children p
+        | None -> []
+
+    /// What a paragraph is laid out as: its properties without the look of its end, its section and what they were before.
+    let private layout (paragraph: XmlNode) : XmlNode list =
+        propertiesOf paragraph |> List.filter (fun p -> let n = Xml.name p in n <> "w:rPr" && n <> "w:sectPr" && n <> "w:pPrChange")
+
+    /// The paragraph with other properties, given in the order of the schema: layout, look of the end, section, what they were before.
+    let private dressed (layout: XmlNode list) (ending: XmlNode list) (previous: XmlNode list) (paragraph: XmlNode) : XmlNode =
         match paragraph with
-        | XmlNode.Element(p, attributes, children) ->
-            let properties = match Xml.child "w:pPr" paragraph with Some n -> Xml.children n | None -> []
-            let runLook, others = properties |> List.partition (fun n -> Xml.name n = "w:rPr")
-            let runLook = runLook |> List.collect Xml.children
-            let rest = children |> List.filter (fun n -> Xml.name n <> "w:pPr")
-            el p attributes (el "w:pPr" [] (others @ [ el "w:rPr" [] (track.Mark(name, []) :: runLook) ]) :: rest)
+        | XmlNode.Element(name, attributes, children) ->
+            let section = propertiesOf paragraph |> List.filter (fun p -> Xml.name p = "w:sectPr")
+            let look = if ending.IsEmpty then [] else [ el "w:rPr" [] ending ]
+            el name attributes (el "w:pPr" [] (layout @ look @ section @ previous) :: (children |> List.filter (fun n -> Xml.name n <> "w:pPr")))
         | text -> text
+
+    let private endingOf (paragraph: XmlNode) = propertiesOf paragraph |> List.filter (fun p -> Xml.name p = "w:rPr") |> List.collect Xml.children
+
+    /// The paragraph with its end tracked: a paragraph that is gone, or new, is so with its line end.
+    let private marked (track: Track) (name: string) (paragraph: XmlNode) : XmlNode =
+        dressed (layout paragraph) (track.Mark(name, []) :: endingOf paragraph) [] paragraph
+
+    type private Fate =
+        | Stays
+        | Goes
+        | Comes
+
+    /// Marks the ends of the paragraphs that go or come among the blocks of a body or a cell.  Where nothing can merge into the last of them (a table follows, or nothing), the end of the paragraph
+    /// before is marked in its place, as Word and LibreOffice write it, and the surviving end takes the layout of the side that stays.
+    let private seal (track: Track) (blocks: (XmlNode * Fate) list) : XmlNode list =
+        let nodes, fates = blocks |> Array.ofList |> Array.unzip
+        let out = Array.copy nodes
+        /// The paragraph or table next to `from` in the direction of `step`.
+        let neighbour (from: int) (step: int) =
+            let mutable i = from + step
+            while i >= 0 && i < nodes.Length && Xml.name nodes.[i] <> "w:p" && Xml.name nodes.[i] <> "w:tbl" do i <- i + step
+            if i >= 0 && i < nodes.Length then ValueSome i else ValueNone
+        let mutable i = 0
+        while i < nodes.Length do
+            let fate = fates.[i]
+            let mutable last = i
+            while fate <> Stays && last + 1 < nodes.Length && fates.[last + 1] = fate do last <- last + 1
+            if fate <> Stays then
+                let name = if fate = Comes then "w:ins" else "w:del"
+                let stranded = match neighbour last 1 with ValueNone -> true | ValueSome after -> Xml.name nodes.[after] = "w:tbl"
+                match neighbour i -1 with
+                | ValueSome b when stranded && fates.[b] = Stays && Xml.name nodes.[b] = "w:p" ->
+                    out.[b] <- marked track name nodes.[b]
+                    for k in i .. last - 1 do out.[k] <- marked track name nodes.[k]
+                    let mine, theirs = layout nodes.[last], layout nodes.[b]
+                    let now, was = if fate = Comes then mine, theirs else theirs, mine
+                    if now <> was then out.[last] <- dressed now (endingOf nodes.[last]) [ track.Mark("w:pPrChange", [ el "w:pPr" [] was ]) ] nodes.[last]
+                | _ ->
+                    for k in i .. last do out.[k] <- marked track name nodes.[k]
+            i <- last + 1
+        List.ofArray out
 
     /// How alike two paragraphs are: the share of the words of both that they have in common.
     let private alike (a: string) (b: string) : float =
@@ -256,7 +369,7 @@ module DocxWrite =
 
     /// What becomes of the paragraphs of the file: each is kept, changed or deleted, and new ones are put in after the one they follow (-1: at the beginning).
     type private Plan =
-        { Changed: Dictionary<int, Change list>
+        { Changed: Dictionary<int, Paragraph * Change list>
           Deleted: HashSet<int>
           After: Dictionary<int, ResizeArray<Paragraph>> }
 
@@ -289,7 +402,7 @@ module DocxWrite =
                     k <- k + 1
                 if partner >= 0 then
                     for gone in o .. partner - 1 do made.Deleted.Add written.[gone] |> ignore
-                    made.Changed.[written.[partner]] <- changes before.[written.[partner]] text
+                    made.Changed.[written.[partner]] <- (after.[wanted.[n]], changes before.[written.[partner]] text)
                     o <- partner + 1
                 else add (if o > 0 then written.[o - 1] else -1) after.[wanted.[n]]
             for gone in o .. x - 1 do made.Deleted.Add written.[gone] |> ignore
@@ -298,38 +411,47 @@ module DocxWrite =
         made
 
     /// A paragraph that is new in a file: its style from what it is, or that of its neighbour.
-    let private inserted (track: Track) (styles: Set<string>) (neighbour: XmlNode list) (p: Paragraph) : XmlNode =
+    let private inserted (track: Track) (relate: string -> string) (styles: Set<string>) (neighbour: XmlNode list) (p: Paragraph) : XmlNode =
+        let styled =
+            match p.Role.Kind with
+            | Kind.Heading -> ValueSome("Heading" + string (Element.int "level" 1 p.Role))
+            | Kind.Code -> ValueSome "Code"
+            | _ -> ValueNone
         let properties =
-            if p.Role.Kind = Kind.Heading then
-                let style = "Heading" + string (Element.int "level" 1 p.Role)
-                if styles.Contains style then [ leaf "w:pStyle" style ] else []
-            else
+            match styled with
+            | ValueSome style -> if styles.Contains style then [ leaf "w:pStyle" style ] else []
+            | ValueNone ->
                 // not a second heading: a text after a heading is plain
                 neighbour |> List.filter (fun n -> not (Xml.name n = "w:pStyle" && (defaultArg (Xml.attribute "w:val" n) "").StartsWith "Heading") && Xml.name n <> "w:rPr" && Xml.name n <> "w:sectPr")
-        el "w:p" [] [ el "w:pPr" [] (properties @ [ el "w:rPr" [] [ track.Mark("w:ins", []) ] ]); track.Inserted([], p.Text) ]
+        let runs =
+            p.Shown
+            |> List.collect (fun (text, piece) ->
+                if text = "" then [] else linked relate (Element.str "link" piece) [ track.Inserted(relook [] ValueNone piece, text) ])
+        el "w:p" [] (el "w:pPr" [] properties :: runs)
 
     /// Walk the body: paragraphs in the order of the file, those of tables and content controls among them.  What is new stands in the body itself, after the whole of a table it follows.
-    let private rewrite (track: Track) (styles: Set<string>) (made: Plan) (body: XmlNode) : XmlNode =
+    let private rewrite (track: Track) (relate: string -> string) (styles: Set<string>) (made: Plan) (body: XmlNode) : XmlNode =
         let mutable index = 0
         let looks = Dictionary<int, XmlNode list>()
         let waiting (at: int) =
             match made.After.TryGetValue at with
             | true, list ->
                 let neighbour = match looks.TryGetValue at with | true, l -> l | _ -> []
-                [ for p in list -> inserted track styles neighbour p ]
+                [ for p in list -> inserted track relate styles neighbour p, Comes ]
             | _ -> []
-        let rec walk (node: XmlNode) : XmlNode list =
+        let rec walk (node: XmlNode) : XmlNode * Fate =
             match node with
             | XmlNode.Element("w:p", _, _) ->
                 let here = index
                 index <- index + 1
-                looks.[here] <- match Xml.child "w:pPr" node with Some p -> Xml.children p | None -> []
+                looks.[here] <- propertiesOf node
                 match made.Changed.TryGetValue here with
-                | true, edits -> [ revisedRuns track edits node ]
-                | _ when made.Deleted.Contains here -> [ marked track "w:del" (revisedRuns track [ { At = 0; Removed = (textOf node).Length; Added = "" } ] node) ]
-                | _ -> [ node ]
-            | XmlNode.Element(name, attributes, children) -> [ el name attributes (List.collect walk children) ]
-            | text -> [ text ]
+                | true, (wanted, edits) -> revisedRuns track (fresh track relate wanted) edits node, Stays
+                | _ when made.Deleted.Contains here ->
+                    revisedRuns track (fun _ _ _ -> []) [ { At = 0; Removed = (textOf node).Length; From = 0; Length = 0 } ] node, Goes
+                | _ -> node, Stays
+            | XmlNode.Element(name, attributes, children) -> el name attributes (seal track (List.map walk children)), Stays
+            | text -> text, Stays
         match body with
         | XmlNode.Element(name, attributes, children) ->
             // the section of the last pages stays at the end
@@ -340,8 +462,8 @@ module DocxWrite =
                 |> List.collect (fun child ->
                     let from = index
                     let now = walk child
-                    now @ List.collect waiting [ from .. index - 1 ])
-            el name attributes (first @ walked @ section)
+                    now :: List.collect waiting [ from .. index - 1 ])
+            el name attributes (seal track (first @ walked) @ section)
         | text -> text
 
     let private unpack (file: byte[]) : Result<(string * byte[]) list, string> =
@@ -354,6 +476,25 @@ module DocxWrite =
         match parts |> List.tryFind (fun (n, _) -> n = name) with
         | Some(_, bytes) -> Xml.parse (Encoding.UTF8.GetString bytes)
         | None -> Error("the file has no " + name)
+
+    let private RelationsPart = "word/_rels/document.xml.rels"
+
+    /// The relations of the main part, to which a revision adds the addresses of its new links.
+    type private Relations(existing: XmlNode list) =
+        let added = ResizeArray<XmlNode>()
+        let used = HashSet<string>(existing |> List.choose (Xml.attribute "Id"))
+        member _.Added = List.ofSeq added
+        member _.Link(address: string) : string =
+            let same (r: XmlNode) = Xml.attribute "Target" r = Some address && Xml.attribute "Type" r = Some(Relationship + "hyperlink")
+            match Seq.append existing added |> Seq.tryFind same |> Option.bind (Xml.attribute "Id") with
+            | Some id -> id
+            | None ->
+                let mutable n = 1
+                while used.Contains("rId" + string n) do n <- n + 1
+                let id = "rId" + string n
+                used.Add id |> ignore
+                added.Add(relation id "hyperlink" address true)
+                id
 
     let private paragraphNodes (body: XmlNode) =
         let rec walk (node: XmlNode) =
@@ -373,27 +514,41 @@ module DocxWrite =
                 | Some body ->
                     let before = paragraphNodes body |> List.map textOf |> Array.ofList
                     let made = plan before (Array.ofList (paragraphs ValueNone revised))
-                    if made.Changed.Values |> Seq.forall List.isEmpty && made.Deleted.Count = 0 && made.After.Count = 0 then Ok original
+                    if made.Changed.Values |> Seq.forall (snd >> List.isEmpty) && made.Deleted.Count = 0 && made.After.Count = 0 then Ok original
                     else
                         let styles =
                             match xmlOf parts "word/styles.xml" with
                             | Ok root -> Xml.descendants "w:style" root |> List.choose (Xml.attribute "w:styleId") |> Set.ofList
                             | Error _ -> Set.empty
-                        let written = rewrite (Track by) styles made body
+                        let relations =
+                            match xmlOf parts RelationsPart with
+                            | Ok root -> root
+                            | Error _ -> el "Relationships" [ "xmlns", Ns + "package/2006/relationships" ] []
+                        let links = Relations(Xml.children relations)
+                        let written = rewrite (Track by) links.Link styles made body
                         let document =
                             match document with
                             | XmlNode.Element(name, attributes, children) ->
-                                el name attributes [ for c in children -> if Xml.name c = "w:body" then written else c ]
+                                // a link names its relation in the namespace of relations, which a plain file may not declare
+                                let declared =
+                                    if links.Added.IsEmpty || attributes |> List.exists (fun (n, _) -> n = "xmlns:r") then attributes
+                                    else attributes @ [ "xmlns:r", Ns + "officeDocument/2006/relationships" ]
+                                el name declared [ for c in children -> if Xml.name c = "w:body" then written else c ]
                             | text -> text
-                        parts
-                        |> List.map (fun (name, bytes) -> name, (if name = "word/document.xml" then Encoding.UTF8.GetBytes(Xml.write document) else bytes))
+                        let changed =
+                            [ "word/document.xml", document
+                              match relations with
+                              | XmlNode.Element(name, attributes, children) when not links.Added.IsEmpty -> RelationsPart, el name attributes (children @ links.Added)
+                              | _ -> () ]
+                            |> List.map (fun (name, root) -> name, Encoding.UTF8.GetBytes(Xml.write root))
+                        let bytesOf = Map.ofList changed
+                        (parts |> List.map (fun (name, bytes) -> name, (match bytesOf.TryFind name with Some now -> now | None -> bytes)))
+                        @ (changed |> List.filter (fun (name, _) -> parts |> List.forall (fun (n, _) -> n <> name)))
                         |> Zip.write
                         |> Ok))
 
     // ── Writing ─────────────────────────────────────────────────────────────────
 
-    let private Ns = "http://schemas.openxmlformats.org/"
-    let private Relationship = Ns + "officeDocument/2006/relationships/"
     let private Word' = "application/vnd.openxmlformats-officedocument.wordprocessingml."
 
     let private namespaces =
@@ -503,14 +658,7 @@ module DocxWrite =
     let private runsOf (parts: Parts) (bold: bool) (kids: Element list) : XmlNode list =
         kids
         |> List.collect (fun e ->
-            let properties =
-                [ if Element.flag "code" e then el "w:rFonts" [ "w:ascii", "Courier New"; "w:hAnsi", "Courier New" ] []
-                  if bold || Element.flag "bold" e then mark "w:b"
-                  if Element.flag "italic" e then mark "w:i"
-                  if Element.flag "strike" e then mark "w:strike"
-                  if Element.str "link" e <> "" then
-                      leaf "w:color" "0563C1"
-                      leaf "w:u" "single" ]
+            let properties = relook (if bold then [ mark "w:b" ] else []) ValueNone e
             let made =
                 match e.Kind with
                 | Kind.Break -> [ run properties [ (if Element.flag "hard" e then mark "w:br" else textNode "w:t" " ") ] ]
@@ -519,10 +667,7 @@ module DocxWrite =
                     | ValueSome drawing -> [ run [] [ drawing ] ]
                     | ValueNone -> [ run properties (content "w:t" (Element.plainText e)) ]
                 | _ -> [ run properties (content "w:t" (Element.plainText e)) ]
-            match Element.str "link" e with
-            | "" -> made
-            | link when link.StartsWith "#" -> [ el "w:hyperlink" [ "w:anchor", link.Substring 1 ] made ]
-            | link -> [ el "w:hyperlink" [ "r:id", parts.Relate("hyperlink", link, true) ] made ])
+            linked (fun address -> parts.Relate("hyperlink", address, true)) (Element.str "link" e) made)
 
     let private paragraph (properties: XmlNode list) (runs: XmlNode list) =
         el "w:p" [] ((if properties.IsEmpty then [] else [ el "w:pPr" [] properties ]) @ runs)
@@ -622,8 +767,7 @@ module DocxWrite =
                           el "w:pgMar" [ "w:top", "1440"; "w:right", "1440"; "w:bottom", "1440"; "w:left", "1440" ] [] ] ])
         let relationships (list: (string * string * string * bool) list) =
             el "Relationships" [ "xmlns", Ns + "package/2006/relationships" ]
-                [ for id, kind, target, external in list ->
-                    el "Relationship" ([ "Id", id; "Type", (if kind.StartsWith "http" then kind else Relationship + kind); "Target", target ] @ (if external then [ "TargetMode", "External" ] else [])) [] ]
+                [ for id, kind, target, external in list -> relation id kind target external ]
         let types =
             let part (name: string) (kind: string) = el "Override" [ "PartName", name; "ContentType", kind ] []
             let extension (name: string) (kind: string) = el "Default" [ "Extension", name; "ContentType", kind ] []
