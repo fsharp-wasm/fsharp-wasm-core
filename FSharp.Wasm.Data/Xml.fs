@@ -177,6 +177,27 @@ module Xml =
         | ValueSome node -> Ok node
         | ValueNone -> Error "there is no element"
 
+    let rec private add (out: StringBuilder) (node: XmlNode) =
+        match node with
+        | XmlNode.Text t -> out.Append(escape t) |> ignore
+        | XmlNode.Element(name, attributes, children) ->
+            out.Append('<').Append(name) |> ignore
+            for key, value in attributes do
+                // a line end of an attribute would be read back as a space
+                let value = (escape value).Replace("\n", "&#10;").Replace("\r", "&#13;").Replace("\t", "&#9;")
+                out.Append(' ').Append(key).Append("=\"").Append(value).Append('"') |> ignore
+            if children.IsEmpty then out.Append("/>") |> ignore
+            else
+                out.Append('>') |> ignore
+                List.iter (add out) children
+                out.Append("</").Append(name).Append('>') |> ignore
+
+    /// A document of the tree, as `parse` reads it back: names, attributes and their order, and every text kept.
+    let write (root: XmlNode) : string =
+        let out = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        add out root
+        out.ToString()
+
     let name (node: XmlNode) : string =
         match node with
         | XmlNode.Element(n, _, _) -> n

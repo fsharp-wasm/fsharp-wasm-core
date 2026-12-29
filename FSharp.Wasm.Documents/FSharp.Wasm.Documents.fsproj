@@ -24,6 +24,7 @@
     <Compile Include="PdfWrite.fs" />
     <Compile Include="PdfTemplate.fs" />
     <Compile Include="Reviews.fs" />
+    <Compile Include="DocxWrite.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />

@@ -160,7 +160,7 @@ Each step ships with its consumer and leaves the old surface in place until that
 | 4 (built in core) | `Flow` under `PdfWrite.render`; header, footer, page numbers, images in a PDF, a line to sign | plan editor, then Teach's papers | papers compared page by page before and after, when Teach moves; `PdfWrite.write` stays until then |
 | 4b | a template edited on the page it prints as; fields and tables picked from a list, by finger and by keyboard | Teach | a school changes a paper without writing markup |
 | 5 | `sheet`, `chart`: on screen first (needs no `Flow`), then into the PDF through `Draw` | plots session, Teach or accounting | a changed cell redraws the chart |
-| 6 | the DOCX package, round trip; new letters written from it | plan editor, then Teach | files opened again in LibreOffice in CI |
+| 6 (first part built) | the DOCX package, round trip; new letters written from it | plan editor, then Teach | files opened again in LibreOffice (by hand 2026-12-29; not yet in CI) |
 | 7 | `page` / `frame`; newsletter, widget editor, SCADA as views | each in its repository | their outputs byte for byte |
 
 For step 7: HTML from `Element` draws a chart as inline SVG through the same hand-in; mail clients do not show that reliably, so a newsletter needs a raster picture as well.
