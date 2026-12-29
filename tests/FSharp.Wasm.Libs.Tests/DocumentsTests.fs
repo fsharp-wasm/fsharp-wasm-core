@@ -219,6 +219,20 @@ let private word =
 
 let private written =
     testList "PdfWrite" [
+        testCase "a drawing handed in reaches the page: paths in their colours, and what nobody draws says what it is" <| fun () ->
+            let chart = FSharp.Wasm.Info.Element.node FSharp.Wasm.Info.Kind.Chart [ "alt", FSharp.Wasm.Graph.Atom.Text "Sales by month" ] []
+            let draw (_: FSharp.Wasm.Info.Element) (w: float) (h: float) =
+                let point (x: float) (y: float) : FSharp.Wasm.Info.Flow.Point = { X = x; Y = y }
+                ValueSome [|
+                    FSharp.Wasm.Info.Flow.Shape(
+                        [| FSharp.Wasm.Info.Flow.MoveTo(point 0.0 h); FSharp.Wasm.Info.Flow.CurveTo(point 0.0 0.0, point w 0.0, point w h); FSharp.Wasm.Info.Flow.Close |],
+                        { Fill = ValueSome(FSharp.Wasm.Info.Flow.Ink.Rgb 0x3366FF); Stroke = ValueSome FSharp.Wasm.Info.Flow.Ink.Body; Width = 2.0 }) |]
+            let file (bytes: byte[]) = System.String(bytes |> Array.map char)
+            let drawn = file (PdfWrite.renderDrawn draw "Chart" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined chart)
+            for part in [ "0.20 0.40 1.00 rg"; "0 0 0 RG 2.00 w"; " c\nh\nB\n" ] do
+                Expect.isTrue (drawn.Contains part) ("has " + part)
+            Expect.isTrue ((file (PdfWrite.render "Chart" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined chart)).Contains "(Sales by month) Tj") "undrawn"
+
         testCase "a document set by Flow: its text read back, headings as bookmarks, links live" <| fun () ->
             let source = "# Plan\n\nSee [the end](#the-end) and [the site](https://example.org/a).\n\n## The end\n\n- [x] done\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```\ncode\n```"
             let bytes = PdfWrite.render "Plan" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined (FSharp.Wasm.Info.MarkdownElement.read source)

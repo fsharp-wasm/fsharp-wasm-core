@@ -172,7 +172,8 @@ let private templates =
 let private flow =
     // every unit half the size wide
     let host : Flow.Host =
-        { Advances = fun _ size s -> [| for i in 0 .. s.Length -> float i * size * 0.5 |]
+        { Draw = fun _ _ _ -> ValueNone
+          Advances = fun _ size s -> [| for i in 0 .. s.Length -> float i * size * 0.5 |]
           Size = fun _ -> ValueNone }
     let setting : Flow.Setting = { Width = 200.0; Height = 200.0; Margin = 20.0; Size = 10.0; Header = ValueNone; Footer = ValueNone }
     let pages (source: string) = Flow.pages setting host (MarkdownElement.read source)
@@ -180,12 +181,57 @@ let private flow =
     let inside (page: Flow.Page) =
         page.Boxes
         |> Array.forall (fun box ->
-            match box with
-            | Flow.Box.Run r -> r.Y >= 20.0 && r.Y + r.H <= 180.0
-            | Flow.Fill(r, _) -> r.Y >= 20.0 && r.Y + r.H <= 180.0
-            | Flow.Object(r, _, _) -> r.Y >= 20.0 && r.Y + r.H <= 180.0)
+            let struct (top, bottom) = Flow.bounds box
+            top >= 20.0 && bottom <= 180.0)
     let rows = String.concat "\n" [ for i in 1 .. 30 -> "| r" + string i + " | x |" ]
+    let chart =
+        Element.node Kind.Chart [ "of", Text "plot"; "name", Text "sales"; "alt", Text "Sales by month" ] [
+            Element.leaf Kind.Series [ "x", Text "#data!A2:A13"; "y", Text "#gone!B2:B13"; "color", Text "#ff0000" ] ]
+    let document (kids: Element list) = Element.node Kind.Doc [] kids
     testList "Info.Flow" [
+        testCase "a reference names what it points at and a part of it; only what points can be broken" <| fun () ->
+            Expect.equal (Names.reference "#data!A2:A13") (ValueSome("data", "A2:A13")) "name and part"
+            Expect.equal (Names.reference "data") ValueNone "not a reference"
+            let sheet = Element.node Kind.Sheet [ "name", Text "data" ] []
+            Expect.equal (Names.find "#data!A2:A13" (document [ sheet; chart ])) (Some sheet) "found"
+            Expect.equal (Names.broken (document [ sheet; chart ]) |> List.map fst) [ "#gone!B2:B13" ] "a colour is no reference"
+
+        testCase "a chart is left as an object, or drawn by the host where it stands" <| fun () ->
+            let said = document [ Element.node Kind.Paragraph [] [ Element.text "Before" ]; chart ]
+            match (Flow.pages setting host said).[0].Boxes |> Array.choose (function Flow.Object(r, e, from) -> Some(r, e.Kind, from.At) | _ -> None) with
+            | [| r, kind, at |] -> Expect.equal (kind, at, r.W, r.H) (Kind.Chart, [ 1 ], 160.0, 90.0) "its place and shape"
+            | other -> failwithf "%d objects" other.Length
+            let draw (_: Element) (w: float) (h: float) =
+                let line = [| Flow.MoveTo { X = 0.0; Y = h }; Flow.LineTo { X = w; Y = 0.0 } |]
+                ValueSome [| Flow.Shape(line, { Fill = ValueNone; Stroke = ValueSome(Flow.Ink.Rgb 0xFF0000); Width = 2.0 }) |]
+            let drawn = (Flow.pages setting { host with Draw = draw } said).[0].Boxes
+            match drawn |> Array.pick (function Flow.Shape(s, _) -> Some s | _ -> None) with
+            | [| Flow.MoveTo a; Flow.LineTo b |] ->
+                Expect.equal (a.X, b.X, a.Y - b.Y) (20.0, 180.0, 90.0) "moved to where the chart is"
+                Expect.isTrue (b.Y > 20.0) "under the paragraph"
+            | _ -> failwith "not the line as it was drawn"
+
+        testCase "a press on a page leads to the place in the source, and the place back to the page" <| fun () ->
+            let out = pages "# Title\n\nDear {{learner}}, you are in."
+            match Flow.caret host out 2 5 with
+            | ValueSome(page, at) ->
+                Expect.equal (page, at.W) (0, 0.0) "on the first page"
+                match Flow.hit host out.[0] (at.X + 1.0) (at.Y + at.H * 0.5) with
+                | ValueSome source -> Expect.equal (source.Line, source.Col) (2, 5) "the same place"
+                | ValueNone -> failwith "nothing there"
+            | ValueNone -> failwith "no caret"
+            Expect.equal (Flow.caret host out 1 0) ValueNone "a blank line shows nothing"
+            Expect.equal (Flow.hit host (pages "").[0] 10.0 10.0) ValueNone "an empty page"
+
+        testCase "a page is a sheet of its own, its frames where they say, over each other" <| fun () ->
+            let words (s: string) = Element.node Kind.Paragraph [] [ Element.text s ]
+            let frame (x: float) (y: float) (s: string) = Element.node Kind.Frame [ "x", Num x; "y", Num y; "w", Num 60.0 ] [ words s ]
+            let slide = Element.node Kind.Page [] [ frame 0.0 100.0 "low"; frame 90.0 10.0 "high" ]
+            let out = Flow.pages setting host (document [ words "first"; slide; words "last" ])
+            Expect.equal (out |> Array.map texts) [| [ "first" ]; [ "low"; "high" ]; [ "last" ] |] "three sheets"
+            let placed = out.[1].Boxes |> Array.choose (function Flow.Box.Run r -> Some(r.X, r.Y, r.From.At) | _ -> None)
+            Expect.equal placed [| 20.0, 120.0, [ 1; 0; 0; 0 ]; 110.0, 30.0, [ 1; 1; 0; 0 ] |] "from the margin"
+
         testCase "a long paragraph is cut between rows, nothing lost, nothing outside the margins" <| fun () ->
             let words = [ for i in 1 .. 200 -> "w" + string i ]
             let out = pages (String.concat " " words)

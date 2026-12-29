@@ -37,18 +37,32 @@ let placed (document: Element) : (string * int list * Element) list =
 /// Every named element by its name, in reading order.
 let all (document: Element) : (string * Element) list = placed document |> List.map (fun (name, _, e) -> name, e)
 
-/// The element that a reference (`#name`) points at.
-let find (reference: string) (document: Element) : Element option =
-    if reference.StartsWith "#" then
-        let name = reference.Substring 1
-        all document |> List.tryPick (fun (n, e) -> if n = name then Some e else None)
-    else None
+/// A reference `#name`, or `#name!part` for a part of what is named (the cells `A2:A13`, a column): the name and the part, "" for the whole.
+let reference (text: string) : (string * string) voption =
+    if not (text.StartsWith "#") then ValueNone
+    else
+        match text.IndexOf '!' with
+        | -1 -> ValueSome(text.Substring 1, "")
+        | at -> ValueSome(text.Substring(1, at - 1), text.Substring(at + 1))
+
+/// The element that a reference points at.
+let find (text: string) (document: Element) : Element option =
+    match reference text with
+    | ValueSome(name, _) -> all document |> List.tryPick (fun (n, e) -> if n = name then Some e else None)
+    | ValueNone -> None
+
+// the properties that point: a link anywhere, the data of a chart's series (a `color` of `#ff0000` is none)
+let private pointing (e: Element) =
+    if e.Kind = Kind.Series then [ "link"; "x"; "y"; "size"; "labels" ] else [ "link" ]
 
 /// The references that point at nothing, each with the element that makes it, in reading order.
 let broken (document: Element) : (string * Element) list =
     let names = all document |> List.map fst |> Set.ofList
     Element.fold (fun found e ->
-        match Element.str "link" e with
-        | link when link.StartsWith "#" && not (names.Contains(link.Substring 1)) -> (link, e) :: found
-        | _ -> found) [] document
+        pointing e
+        |> List.fold (fun found property ->
+            let text = Element.str property e
+            match reference text with
+            | ValueSome(name, _) when not (names.Contains name) -> (text, e) :: found
+            | _ -> found) found) [] document
     |> List.rev
