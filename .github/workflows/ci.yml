@@ -35,6 +35,17 @@ jobs:
       - name: Run Expecto tests
         run: dotnet test tests/FSharp.WasmCore.Tests/FSharp.WasmCore.Tests.fsproj -c Release --logger "console;verbosity=normal"
 
+  # Word files written and revised here, opened by LibreOffice: with every tracked change accepted it reads as the new text, with every one rejected as the old one
+  office:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-writer python3-uno
+      - run: bash build/office.sh
+
   # The standard libraries beside the base library — FSharp.Wasm.Data (JSON, numbers), FSharp.Wasm.Ui (typed CSS and HTML, the email grid) and FSharp.Wasm.Edit (operations on a document, history) FSharp.Wasm.Icons (icons as typed shapes) and FSharp.Wasm.Frame (hierarchies and the cube of a pivot table) FSharp.Wasm.Design (colour ramps, roles and scales, with the contrast they keep) and FSharp.Wasm.Actors (a supervisor and a pool of workers as state machines) —
   # tested under .NET.  The WebAssembly GC run of the same suites is a gate of the compiler's CI (tests/run-all.sh, suite `core-libs`).
   libs:
