@@ -211,6 +211,18 @@ let private word =
                 Expect.isFalse (body.Contains "March</w:delText>") "what stayed is not marked"
                 Expect.equal (part changed "word/styles.xml") (part file "word/styles.xml") "every other part as it was"
 
+        testCase "new text keeps its looks and links, and a paragraph added at the end is marked at the end before it" <| fun () ->
+            match DocxWrite.revise by file (read (original + "\n\nThe **fallback** is [April](https://example.org/april).")) with
+            | Error e -> failwith e
+            | Ok changed ->
+                let body = part changed "word/document.xml"
+                Expect.isTrue (body.Contains "<w:rPr><w:b" && body.Contains ">fallback</w:t>") "bold stays bold"
+                Expect.isTrue ((part changed "word/_rels/document.xml.rels").Contains "https://example.org/april") "the address has its relation"
+                Expect.isTrue (body.Contains "<w:hyperlink r:id=") "and the text leads there"
+                // the end of "The schedule is tight." is what came; the new last paragraph has no mark of its own
+                let last = body.Substring(body.LastIndexOf "<w:p>")
+                Expect.isFalse (last.Contains "<w:rPr><w:ins ") ("the last end is the file's: " + last)
+
         testCase "a text that reads as before gives the file back, byte for byte" <| fun () ->
             match DocxWrite.revise by file (read original) with
             | Ok same -> Expect.equal same file "untouched"
