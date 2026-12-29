@@ -712,3 +712,31 @@ let pages (setting: Setting) (host: Host) (document: Element) : Page[] =
             let above = stacked setting setting.Margin (top - space - head) (band setting.Header (i + 1) sheets.Length)
             let below = stacked setting setting.Margin (bottom + space) (band setting.Footer (i + 1) sheets.Length)
             { sheet with Boxes = Array.concat [ above; sheet.Boxes; below ] })
+
+let private sourced (page: Page) = page.Boxes |> Array.choose (function Box.Run r when r.From.Line >= 0 -> Some r | _ -> None)
+
+/// The place in the source that a point of a page is nearest to, for a caret on the page itself: the row at `y` first, then along it the unit whose edge is closest to `x`.
+let hit (host: Host) (page: Page) (x: float) (y: float) : Source voption =
+    let off (low: float) (size: float) (v: float) = max 0.0 (max (low - v) (v - low - size))
+    match sourced page with
+    | [||] -> ValueNone
+    | runs ->
+        let run = runs |> Array.minBy (fun r -> struct (off r.Y r.H y, off r.X (host.Advances r.Face r.Size r.Text).[r.Text.Length] x))
+        let xs = host.Advances run.Face run.Size run.Text
+        // never inside a surrogate pair
+        let at =
+            seq { for i in 0 .. run.Text.Length do if i = run.Text.Length || not (Char.IsLowSurrogate run.Text.[i]) then yield i }
+            |> Seq.minBy (fun i -> abs (run.X + xs.[i] - x))
+        ValueSome { run.From with Offset = run.From.Offset + at; Col = run.From.Col + at }
+
+/// Where the caret stands for a place in the source: the page, and a rectangle without width; none for a place that shows no text (a marker of Markdown, a line left out).
+let caret (host: Host) (pages: Page[]) (line: int) (col: int) : (int * Rect) voption =
+    pages
+    |> Array.indexed
+    |> Array.tryPick (fun (i, page) ->
+        sourced page
+        |> Array.tryFind (fun r -> r.From.Line = line && col >= r.From.Col && col <= r.From.Col + r.Text.Length)
+        |> Option.map (fun r -> i, { X = r.X + (host.Advances r.Face r.Size r.Text).[col - r.From.Col]; Y = r.Y; W = 0.0; H = r.H }))
+    |> function
+        | Some found -> ValueSome found
+        | None -> ValueNone

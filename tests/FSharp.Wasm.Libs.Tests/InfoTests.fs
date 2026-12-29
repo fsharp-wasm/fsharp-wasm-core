@@ -211,6 +211,18 @@ let private flow =
                 Expect.isTrue (b.Y > 20.0) "under the paragraph"
             | _ -> failwith "not the line as it was drawn"
 
+        testCase "a press on a page leads to the place in the source, and the place back to the page" <| fun () ->
+            let out = pages "# Title\n\nDear {{learner}}, you are in."
+            match Flow.caret host out 2 5 with
+            | ValueSome(page, at) ->
+                Expect.equal (page, at.W) (0, 0.0) "on the first page"
+                match Flow.hit host out.[0] (at.X + 1.0) (at.Y + at.H * 0.5) with
+                | ValueSome source -> Expect.equal (source.Line, source.Col) (2, 5) "the same place"
+                | ValueNone -> failwith "nothing there"
+            | ValueNone -> failwith "no caret"
+            Expect.equal (Flow.caret host out 1 0) ValueNone "a blank line shows nothing"
+            Expect.equal (Flow.hit host (pages "").[0] 10.0 10.0) ValueNone "an empty page"
+
         testCase "a page is a sheet of its own, its frames where they say, over each other" <| fun () ->
             let words (s: string) = Element.node Kind.Paragraph [] [ Element.text s ]
             let frame (x: float) (y: float) (s: string) = Element.node Kind.Frame [ "x", Num x; "y", Num y; "w", Num 60.0 ] [ words s ]
