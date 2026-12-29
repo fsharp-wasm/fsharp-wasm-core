@@ -18,19 +18,24 @@ let private own (e: Element) : string =
     | "" when e.Kind = Kind.Heading -> slug (Element.plainText e)
     | name -> name
 
-/// Every named element by its name, in reading order; a name that is taken gets `-1`, `-2` and so on.
-let all (document: Element) : (string * Element) list =
-    Element.fold (fun (named: (string * Element) list, taken: Set<string>) e ->
-        match own e with
-        | "" -> named, taken
-        | name ->
-            let rec free (n: int) =
-                let candidate = if n = 0 then name else name + "-" + string n
-                if taken.Contains candidate then free (n + 1) else candidate
-            let unique = free 0
-            (unique, e) :: named, taken.Add unique) ([], Set.empty) document
-    |> fst
-    |> List.rev
+/// Every named element with its name and its path, in reading order; a name that is taken gets `-1`, `-2` and so on.
+let placed (document: Element) : (string * int list * Element) list =
+    let rec walk (at: int list) (state: (string * int list * Element) list * Set<string>) (e: Element) =
+        let named, taken = state
+        let state =
+            match own e with
+            | "" -> state
+            | name ->
+                let rec free (n: int) =
+                    let candidate = if n = 0 then name else name + "-" + string n
+                    if taken.Contains candidate then free (n + 1) else candidate
+                let unique = free 0
+                (unique, List.rev at, e) :: named, taken.Add unique
+        e.Kids |> List.indexed |> List.fold (fun state (i, kid) -> walk (i :: at) state kid) state
+    walk [] ([], Set.empty) document |> fst |> List.rev
+
+/// Every named element by its name, in reading order.
+let all (document: Element) : (string * Element) list = placed document |> List.map (fun (name, _, e) -> name, e)
 
 /// The element that a reference (`#name`) points at.
 let find (reference: string) (document: Element) : Element option =

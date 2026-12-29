@@ -15,11 +15,13 @@
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Element.fs" />
     <Compile Include="Names.fs" />
     <Compile Include="Template.fs" />
+    <Compile Include="Flow.fs" />
     <Compile Include="Info.fs" />
   </ItemGroup>
 </Project>

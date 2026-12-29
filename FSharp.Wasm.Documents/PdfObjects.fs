@@ -229,7 +229,7 @@ module internal Filters =
         Inflate.inflate Limit data start (data.Length - start)
 
     /// The predictors of PNG, which some streams are prepared with before they are packed.
-    let private unpredict (columns: int) (colors: int) (bits: int) (data: byte[]) : byte[] =
+    let unpredict (columns: int) (colors: int) (bits: int) (data: byte[]) : byte[] =
         let width = (colors * bits * columns + 7) / 8
         let pixel = max 1 ((colors * bits + 7) / 8)
         let rows = data.Length / (width + 1)

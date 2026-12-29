@@ -20,9 +20,11 @@
     <Compile Include="PdfObjects.fs" />
     <Compile Include="PdfFonts.fs" />
     <Compile Include="Pdf.fs" />
+    <Compile Include="PdfImage.fs" />
     <Compile Include="PdfWrite.fs" />
     <Compile Include="PdfTemplate.fs" />
     <Compile Include="Reviews.fs" />
+    <Compile Include="DocxWrite.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />

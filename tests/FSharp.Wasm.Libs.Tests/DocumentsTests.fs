@@ -173,8 +173,77 @@ let private templates =
             Expect.equal (PdfTemplate.unknown merge text) [ "lerner" ] "the typo"
     ]
 
+/// Word files: written from elements, read back by the reader, and revised in place.
+let private word =
+    let by = { Author = "AI"; Date = "2026-12-29T12:00:00Z" }
+    let read (text: string) = FSharp.Wasm.Info.MarkdownElement.read text
+    let original =
+        "# Plan\n\nShip in March and announce it. The **team** meets.\n\n- freeze the branch\n- write the notes\n\n| Task | Weeks |\n| --- | --- |\n| Notes | 2 |\n\n## Risks\n\nThe schedule is tight."
+    let revised =
+        original.Replace("in March and announce it", "on 3 March").Replace("- freeze the branch\n", "").Replace("- write the notes", "- write the notes\n- tag the release").Replace("| 2 |", "| 3 |")
+    let file = DocxWrite.write "Plan" PdfWrite.inlined (read original)
+    let linesOf (bytes: byte[]) =
+        match Docx.read bytes with
+        | Ok document -> document.Lines |> Array.filter (fun l -> l.Trim() <> "") |> String.concat "\n"
+        | Error e -> failwith e
+    let part (bytes: byte[]) (name: string) =
+        match Zip.entries bytes with
+        | Ok entries ->
+            let entry = entries |> List.find (fun e -> e.Name = name)
+            match Zip.read 1000000 bytes entry with
+            | Ok content -> System.Text.Encoding.UTF8.GetString content
+            | Error e -> failwith e
+        | Error e -> failwith e
+    testList "Docx.write" [
+        testCase "a document written as Word is read back as it was" <| fun () ->
+            for line in [ "# Plan"; "## Risks"; "Ship in March and announce it. The **team** meets."; "- freeze the branch"; "| Notes | 2 |" ] do
+                Expect.isTrue ((linesOf file).Contains line) ("has " + line + ":\n" + linesOf file)
+
+        testCase "a revision is tracked changes, word by word, and accepted it reads as the revised text" <| fun () ->
+            match DocxWrite.revise by file (read revised) with
+            | Error e -> failwith e
+            | Ok changed ->
+                for line in [ "Ship on 3 March. The **team** meets."; "- write the notes\n- tag the release"; "| Notes | 3 |\n## Risks" ] do
+                    Expect.isTrue ((linesOf changed).Contains line) ("has " + line + ":\n" + linesOf changed)
+                Expect.isFalse ((linesOf changed).Contains "freeze") "what was deleted is not read"
+                let body = part changed "word/document.xml"
+                Expect.isTrue (body.Contains "<w:del " && body.Contains "w:author=\"AI\"" && body.Contains ">freeze the branch</w:delText>") "the deletion is kept to be seen"
+                Expect.isFalse (body.Contains "March</w:delText>") "what stayed is not marked"
+                Expect.equal (part changed "word/styles.xml") (part file "word/styles.xml") "every other part as it was"
+
+        testCase "a text that reads as before gives the file back, byte for byte" <| fun () ->
+            match DocxWrite.revise by file (read original) with
+            | Ok same -> Expect.equal same file "untouched"
+            | Error e -> failwith e
+    ]
+
 let private written =
     testList "PdfWrite" [
+        testCase "a document set by Flow: its text read back, headings as bookmarks, links live" <| fun () ->
+            let source = "# Plan\n\nSee [the end](#the-end) and [the site](https://example.org/a).\n\n## The end\n\n- [x] done\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```\ncode\n```"
+            let bytes = PdfWrite.render "Plan" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined (FSharp.Wasm.Info.MarkdownElement.read source)
+            let file = System.String(bytes |> Array.map char)
+            match Pdf.read bytes with
+            | Ok read ->
+                let text = String.concat "\n" read.Lines
+                for word in [ "Plan"; "the end"; "the site"; "done"; "code" ] do
+                    Expect.isTrue (text.Contains word) ("the text has " + word + ": " + text)
+            | Error e -> failwith e
+            Expect.isTrue (file.Contains "/Type /Outlines" && file.Contains "/Title (The end)") "bookmarks"
+            Expect.isTrue (file.Contains "/URI /URI (https://example.org/a)") "a link to the web"
+            Expect.isTrue (file.Contains "/Border [0 0 0] /Dest [") "a link to a heading"
+
+        testCase "pictures the document carries are in the file, with their coverage" <| fun () ->
+            // 2 × 2 pixels, the second with an alpha channel
+            let rgb = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR42mP4z8DAAMIM////ZwAAHu8E/HMcU8wAAAAASUVORK5CYII="
+            let rgba = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP4z8DwHwgbGIC0w38gDwA+Gga7gpmj9AAAAABJRU5ErkJggg=="
+            let source = "![one](" + rgb + ")\n\n![two](" + rgba + ")\n\n![gone](gone.png)"
+            let file = System.String(PdfWrite.render "P" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined (FSharp.Wasm.Info.MarkdownElement.read source) |> Array.map char)
+            let count (what: string) = (file.Length - file.Replace(what, "").Length) / what.Length
+            Expect.equal (count "/Subtype /Image") 3 "two pictures and one coverage"
+            Expect.equal (count "/SMask ") 1 "the second is covered in part"
+            Expect.isTrue (file.Contains "/Im0 Do" && file.Contains "/Im1 Do") "both drawn"
+            Expect.isTrue (file.Contains "(gone)") "what is not there is described"
         testCase "the comments of a document are the comments of a review" <| fun () ->
             let remark (author: string) (wish: Wish) (isDone: bool) =
                 { Wish = wish; Note = { Author = author; Body = "shorter"; Created = 5L }; Replies = [ { Author = "B"; Body = "why?"; Created = 6L } ]
@@ -204,6 +273,7 @@ let private written =
 let suites : Test list =
     [ templates
       written
+      word
       testList "Data.Inflate" [
           testCase "stored, fixed and dynamic blocks" <| fun () ->
               Expect.equal (unpack stored) "stored, as it is" "stored"
@@ -243,6 +313,10 @@ let suites : Test list =
               Expect.isTrue (failed (Zip.entries (Encoding.UTF8.GetBytes "a text that is long enough to hold the end of a directory"))) "text"
       ]
       testList "Data.Xml" [
+          testCase "what is written reads back as the same tree" <| fun () ->
+              let tree =
+                  XmlNode.Element("a", [ "k", "1 & <2> \"q\"\n" ], [ XmlNode.Text " x <y> & "; XmlNode.Element("b", [], []); XmlNode.Text "z" ])
+              Expect.equal (Xml.parse (Xml.write tree)) (Ok tree) "names, attributes, order and every text"
           testCase "elements, attributes, references, CDATA; what is around is passed over" <| fun () ->
               let source = "<?xml version=\"1.0\"?><!DOCTYPE a [<!ENTITY x \"y\">]><!-- c --><a k='1 &amp; 2'><b>x &lt;y&gt; &#65;&#x42; &x; </b><![CDATA[<raw>]]><c/></a>\n"
               Expect.equal (xml source) "a:x <y> AB &x; <raw>" "text"
