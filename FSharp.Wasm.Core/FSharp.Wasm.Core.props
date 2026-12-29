@@ -16,7 +16,8 @@
        packages stopped at `System.Math.get_PI`).
        The exception classes come with Collections too: what a collection raises is then a class a handler can name.  The helpers of `Parse` and `TryParse`
        and those of `%A` and `ToString` come with every selection: `int "42"` and `sprintf "%A"` are F#, not a part of the library a program opts into.
-       Bcl is the System.* surface written in F# (Exception types, System.Math, interfaces, Task, runtime helpers). -->
+       Bcl is the System.* surface written in F# (Exception types, System.Math, System.Random (with Interop, for the
+       host's seed), interfaces, Task, runtime helpers). -->
   <PropertyGroup>
     <FSharpWasmCoreDir Condition="'$(FSharpWasmCoreDir)' == ''">$(MSBuildThisFileDirectory)</FSharpWasmCoreDir>
     <FSharpWasmCoreOnly Condition="'$(FSharpWasmCoreOnly)' == ''">Interop;Bcl;Option;Result;Collections;Lists;Math</FSharpWasmCoreOnly>
@@ -26,6 +27,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Interfaces.fs"                               Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Exception.fs"                                Condition="$(FSharpWasmCoreOnly.Contains('Bcl')) Or $(FSharpWasmCoreOnly.Contains('Collections'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math.fs"                                     Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
+    <Compile Include="$(MSBuildThisFileDirectory)Random.fs"                                   Condition="$(FSharpWasmCoreOnly.Contains('Bcl')) And $(FSharpWasmCoreOnly.Contains('Interop'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Option.fs"                                   Condition="$(FSharpWasmCoreOnly.Contains('Option'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Result.fs"                                   Condition="$(FSharpWasmCoreOnly.Contains('Result'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Collections/Map.fs"                          Condition="$(FSharpWasmCoreOnly.Contains('Collections'))" />
