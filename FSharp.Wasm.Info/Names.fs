@@ -1,0 +1,49 @@
+/// What an element can be pointed at by, and the references that point: `#name` in a link.  A heading is named by its title (as GitHub and most readers of Markdown name it), anything by its own
+/// `name` property.  Names are derived, not stored: they follow what they name.
+module FSharp.Wasm.Info.Names
+
+open System
+open System.Text
+
+/// The name a title gives: lower case, letters, digits, `-` and `_` kept, a space is `-`, the rest is left out.
+let slug (title: string) : string =
+    let out = StringBuilder()
+    for c in title.Trim() do
+        if Char.IsLetterOrDigit c || c = '-' || c = '_' then out.Append(Char.ToLowerInvariant c) |> ignore
+        elif c = ' ' then out.Append('-') |> ignore
+    out.ToString()
+
+let private own (e: Element) : string =
+    match Element.str "name" e with
+    | "" when e.Kind = Kind.Heading -> slug (Element.plainText e)
+    | name -> name
+
+/// Every named element by its name, in reading order; a name that is taken gets `-1`, `-2` and so on.
+let all (document: Element) : (string * Element) list =
+    Element.fold (fun (named: (string * Element) list, taken: Set<string>) e ->
+        match own e with
+        | "" -> named, taken
+        | name ->
+            let rec free (n: int) =
+                let candidate = if n = 0 then name else name + "-" + string n
+                if taken.Contains candidate then free (n + 1) else candidate
+            let unique = free 0
+            (unique, e) :: named, taken.Add unique) ([], Set.empty) document
+    |> fst
+    |> List.rev
+
+/// The element that a reference (`#name`) points at.
+let find (reference: string) (document: Element) : Element option =
+    if reference.StartsWith "#" then
+        let name = reference.Substring 1
+        all document |> List.tryPick (fun (n, e) -> if n = name then Some e else None)
+    else None
+
+/// The references that point at nothing, each with the element that makes it, in reading order.
+let broken (document: Element) : (string * Element) list =
+    let names = all document |> List.map fst |> Set.ofList
+    Element.fold (fun found e ->
+        match Element.str "link" e with
+        | link when link.StartsWith "#" && not (names.Contains(link.Substring 1)) -> (link, e) :: found
+        | _ -> found) [] document
+    |> List.rev

@@ -28,6 +28,9 @@ module Kind =
     let Text = "text"
     [<Literal>]
     let Break = "break"
+    /// A picture: `src` is where it is, its text is what it shows (read aloud, searched, and shown where it cannot be drawn).
+    [<Literal>]
+    let Image = "image"
     [<Literal>]
     let Code = "code"
     [<Literal>]

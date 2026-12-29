@@ -60,13 +60,13 @@ SCADA mimic, a slide).  **Decided by the maintainer, 2026-12-29:** the user inte
 ### Names and references
 
 A comment, a chart or a cross reference has to point at another element.  `Atom.Ref` holds a node id of a `Doc`, which a value read from a file does not have.  So in the value an element may have the
-property `name`, and a property that points holds `"#name"`; `Info.create` and `update` turn those into `Ref`s and `read` turns them back.  A name nothing has stays the text it is.
-
-### Kinds
+property `name`, and a property that points holds `"#name"`.  A heading is named by its title, as readers of Markdown do it.  **Built (step 1):** names are derived from the value
+(`Info.Names`: `all`, `find`, `broken`) and a reference stays text; turning it into an `Atom.Ref` in a `Doc` comes with the first calc that depends on one (chart data, step 5).  A name nothing has stays
+the text it is.
 
 | kind | properties (beside `name`) | from | first consumer |
 |---|---|---|---|
-| `image` (media too) | `src`, `alt`, `width` | Markdown, DOCX | plan editor |
+| `image` (media too) | `src`, `width`; its text is the description | Markdown, DOCX | plan editor |
 | `field` | `key` of the value; `table` when it is one | templates | Teach |
 | `sheet` | `cells` (a map in the `Doc`) or `table` | XLSX | Teach or accounting |
 | `chart` | `of`, with `series`, `axis` and `note` children (below) | XLSX, PPTX, authors | with the plots session |
@@ -93,7 +93,7 @@ children, so that `Info.update` patches one series and two people editing two se
 
 ```
 chart       of="plot" title subtitle stacking horizontal legend hole start sweep alt
-  series    name kind x="#data!A2:A13" y="#data!B2:B13" size curve group secondary labels color
+  series    title kind x="#data!A2:A13" y="#data!B2:B13" size curve group secondary labels color
   axis      which="x|y|y2" title scale min max format grid zero
   note      kind="hline|vline|band" value hi label color
 ```
@@ -155,7 +155,7 @@ Each step ships with its consumer and leaves the old surface in place until that
 
 | step | change | consumer | proof |
 |---|---|---|---|
-| 1 | `image` (Markdown keeps it), names and references | plan editor | screenshots; `read (write (read s))` keeps both |
+| 1 (built) | `image` (Markdown keeps it), names and references | plan editor | screenshots; `read (write (read s))` keeps both |
 | 2 | `field`, `Template.fill` / `names` / `unknown`; `PdfTemplate` forwards | Teach | `PdfTemplate`'s tests, byte-equal PDFs |
 | 3 | `Flow`, from `DocumentPage` | plan editor preview, then its export as PDF | the same pixels as before; time per key at 2 000 lines |
 | 4 | `Flow` under `PdfWrite`; header, footer, page numbers, images in a PDF, a line to sign | Teach's papers | papers compared page by page before and after |

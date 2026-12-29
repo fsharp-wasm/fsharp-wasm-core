@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Element.fs" />
+    <Compile Include="Names.fs" />
     <Compile Include="Info.fs" />
   </ItemGroup>
 </Project>

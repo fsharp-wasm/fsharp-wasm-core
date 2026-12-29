@@ -18,7 +18,11 @@ let private word (name: string) (s: string) = name, (if s = "" then Nil else Tex
 let private run (r: Run) (isBreak: bool) : Element =
     let marks =
         [ flag "bold" r.Style.Bold; flag "italic" r.Style.Italic; flag "code" r.Style.Code; flag "strike" r.Style.Strike; word "link" r.Style.Link ]
-    (if isBreak then Element.leaf Kind.Break (flag "hard" (r.Text = "\n") :: marks) else Element.leaf Kind.Text (("text", Text r.Text) :: marks))
+    (if r.Style.Image <> "" then
+        let description = if r.Text = "" then [] else [ Element.text r.Text |> Element.at r.Line r.Col ]
+        Element.node Kind.Image (("src", Text r.Style.Image) :: marks) description
+     elif isBreak then Element.leaf Kind.Break (flag "hard" (r.Text = "\n") :: marks)
+     else Element.leaf Kind.Text (("text", Text r.Text) :: marks))
     |> Element.at r.Line r.Col
 
 /// The reader of Markdown gives a line end as a run of its own: a hard one is "\n", a soft one is a space whose next run stands on a later line.
@@ -137,6 +141,8 @@ let private line (inTable: bool) (kids: Element list) : string =
         match e.Kind with
         | Kind.Break ->
             out.Append(if Element.flag "hard" e then "\\\n" else "\n") |> ignore
+        | Kind.Image ->
+            out.Append("![").Append(Escape.text inTable (Element.plainText e)).Append("](").Append(Element.str "src" e).Append(")") |> ignore
         | _ ->
             let text = Element.str "text" e
             out.Append(if Element.flag "code" e then codeSpan inTable text else Escape.text inTable text) |> ignore
