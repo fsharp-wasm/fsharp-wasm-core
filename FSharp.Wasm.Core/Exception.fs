@@ -10,30 +10,24 @@ type Exception(message: string) =
     new(message: string, _innerException: exn) = Exception(message)  // Inner exception discarded in WasmGC (no stack traces)
     member _.Message = message
 
-/// Primary ctor: message + paramName (both fields explicit).
+/// The parameter name is part of the message, as in .NET.  Primary ctor: message, paramName.
 type ArgumentException(message: string, paramName: string) =
-    inherit Exception(message)
+    inherit Exception((if paramName = "" then message else message + " (Parameter '" + paramName + "')"))
     new(message: string) = ArgumentException(message, "")
     new()                = ArgumentException("Value does not fall within the expected range.", "")
     member _.ParamName = paramName
 
-/// Primary ctor: message + paramName (delegates to ArgumentException).
-type ArgumentNullException(message: string, paramName: string) =
-    inherit ArgumentException(message, paramName)
-    new(paramName: string) =
-        ArgumentNullException(
-            sprintf "Value cannot be null. (Parameter '%s')" paramName,
-            paramName)
-    new() = ArgumentNullException("Value cannot be null.", "")
+// .NET orders the arguments of the two below the other way round: paramName, then message.
 
-/// Primary ctor: message + paramName.
-type ArgumentOutOfRangeException(message: string, paramName: string) =
+type ArgumentNullException(paramName: string, message: string) =
     inherit ArgumentException(message, paramName)
-    new(paramName: string) =
-        ArgumentOutOfRangeException(
-            sprintf "Specified argument was out of the range of valid values. (Parameter '%s')" paramName,
-            paramName)
-    new() = ArgumentOutOfRangeException("Specified argument was out of the range of valid values.", "")
+    new(paramName: string) = ArgumentNullException(paramName, "Value cannot be null.")
+    new() = ArgumentNullException("", "Value cannot be null.")
+
+type ArgumentOutOfRangeException(paramName: string, message: string) =
+    inherit ArgumentException(message, paramName)
+    new(paramName: string) = ArgumentOutOfRangeException(paramName, "Specified argument was out of the range of valid values.")
+    new() = ArgumentOutOfRangeException("", "Specified argument was out of the range of valid values.")
 
 type FormatException(message: string) =
     inherit Exception(message)
