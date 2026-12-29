@@ -1,6 +1,7 @@
 # The information graph: one model for documents
 
 Status: **step 1 built, step 2 built in part**, 2026-12-25.  Steps 3 to 6 are a proposal.
+The plan for one model across the platform, which orders the next steps anew, is [document-model.md](document-model.md) (2026-12-29).
 
 ## 1. Why
 
