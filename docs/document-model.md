@@ -156,7 +156,7 @@ Each step ships with its consumer and leaves the old surface in place until that
 | step | change | consumer | proof |
 |---|---|---|---|
 | 1 (built) | `image` (Markdown keeps it), names and references | plan editor | screenshots; `read (write (read s))` keeps both |
-| 2 | `field`, `Template.fill` / `names` / `unknown`; `PdfTemplate` forwards | Teach | `PdfTemplate`'s tests, byte-equal PDFs |
+| 2 (built) | `field`, `Template.fill` / `names` / `unknown`; `PdfTemplate` forwards | Teach | `PdfTemplate`'s tests, byte-equal PDFs |
 | 3 | `Flow`, from `DocumentPage` | plan editor preview, then its export as PDF | the same pixels as before; time per key at 2 000 lines |
 | 4 | `Flow` under `PdfWrite`; header, footer, page numbers, images in a PDF, a line to sign | Teach's papers | papers compared page by page before and after |
 | 4b | a template edited on the page it prints as; fields and tables picked from a list, by finger and by keyboard | Teach | a school changes a paper without writing markup |

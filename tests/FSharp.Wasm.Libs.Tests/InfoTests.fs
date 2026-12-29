@@ -147,4 +147,26 @@ let markdown =
             Expect.equal (MarkdownElement.write doc) "## Built\n\n\\# not a heading" "escaped where it has to be"
     ]
 
-let suites = [ graph; markdown ]
+let private templates =
+    let merge : Merge =
+        { Field = fun name -> (match name with "learner" -> Some "Chipo" | "id" -> Some "7" | "second" -> Some "" | _ -> None)
+          Table = fun name -> (match name with "fees" -> Some([ "Term", 2.0, false; "Paid", 1.0, true ], [ [ "1"; "50" ] ]) | _ -> None) }
+    let read (source: string) = MarkdownElement.read source |> Template.fields
+    testList "Info.Template" [
+        testCase "a template is written as it was read, its places too" <| fun () ->
+            let source = "# Report of {{learner}}\n\n**{{ first_name }}** `{{learner}}` `a {{id}} b` [pay {{learner}}](https://x.example/{{id}})\n\n{{table:fees}}"
+            Expect.equal (MarkdownElement.write (read source)) source "round trip"
+
+        testCase "the names of a template, those of an address too, each once" <| fun () ->
+            Expect.equal (Template.names (read "{{learner}} [{{learner}}](/{{id}}) {{lerner}} {{table: fees}}")) [ "learner"; "id"; "lerner"; "table:fees" ] "in the order written"
+            Expect.equal (Template.unknown merge (read "{{learner}} {{lerner}} {{table:fees}} {{table:none}}")) [ "lerner"; "table:none" ] "the typos"
+
+        testCase "filled: marks stay, addresses too, what says nothing is left out, a table stands where its place was" <| fun () ->
+            let source = "**{{learner}}** [pay](/p/{{id}}) {{lerner}}\n\nAlso {{second}}\n\n- {{second}}\n\n{{table:fees}}"
+            Expect.equal
+                (MarkdownElement.write (Template.fill merge (read source)))
+                "**Chipo** [pay](/p/7) {{lerner}}\n\n| Term | Paid |\n| --- | ---: |\n| 1 | 50 |"
+                "as a document"
+    ]
+
+let suites = [ graph; markdown; templates ]

@@ -123,6 +123,16 @@ let private codeSpan (inTable: bool) (text: string) : string =
     let pad = if text.StartsWith "`" || text.EndsWith "`" then " " else ""
     ticks + pad + (if inTable then text.Replace("|", "\\|") else text) + pad + ticks
 
+/// A code span is one, whatever it was cut into (a place of a template stands in it as a leaf of its own).
+let rec private wholeCode (kids: Element list) : Element list =
+    let isCode (e: Element) = (e.Kind = Kind.Text || e.Kind = Kind.Field) && Element.flag "code" e
+    match kids with
+    | a :: b :: rest when isCode a && isCode b && marks a = marks b ->
+        wholeCode (Element.node Kind.Text [ "text", Text(Element.plainText a + Element.plainText b); "code", Bool true; "bold", Element.prop "bold" a; "italic", Element.prop "italic" a
+                                            "strike", Element.prop "strike" a; "link", Element.prop "link" a ] [] :: rest)
+    | a :: rest -> a :: wholeCode rest
+    | [] -> []
+
 /// The text of a block: marks stay open over the runs that share them, so that `**a *b* c**` comes out as it went in.
 let private line (inTable: bool) (kids: Element list) : string =
     let out = StringBuilder()
@@ -136,11 +146,13 @@ let private line (inTable: bool) (kids: Element list) : string =
         for m in List.rev (List.skip keep.Length openMarks) do out.Append(closer m) |> ignore
         for m in List.skip keep.Length wanted do out.Append(if m.StartsWith "[" then "[" else m) |> ignore
         openMarks <- wanted
-    for e in kids do
+    for e in wholeCode kids do
         switchTo (marks e)
         match e.Kind with
         | Kind.Break ->
             out.Append(if Element.flag "hard" e then "\\\n" else "\n") |> ignore
+        // a place of a template is written as it was, not escaped
+        | Kind.Field -> out.Append(if Element.flag "code" e then codeSpan inTable (Element.plainText e) else Element.plainText e) |> ignore
         | Kind.Image ->
             out.Append("![").Append(Escape.text inTable (Element.plainText e)).Append("](").Append(Element.str "src" e).Append(")") |> ignore
         | _ ->
