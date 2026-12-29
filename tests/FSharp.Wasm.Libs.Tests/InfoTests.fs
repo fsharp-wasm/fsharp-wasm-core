@@ -211,6 +211,15 @@ let private flow =
                 Expect.isTrue (b.Y > 20.0) "under the paragraph"
             | _ -> failwith "not the line as it was drawn"
 
+        testCase "a page is a sheet of its own, its frames where they say, over each other" <| fun () ->
+            let words (s: string) = Element.node Kind.Paragraph [] [ Element.text s ]
+            let frame (x: float) (y: float) (s: string) = Element.node Kind.Frame [ "x", Num x; "y", Num y; "w", Num 60.0 ] [ words s ]
+            let slide = Element.node Kind.Page [] [ frame 0.0 100.0 "low"; frame 90.0 10.0 "high" ]
+            let out = Flow.pages setting host (document [ words "first"; slide; words "last" ])
+            Expect.equal (out |> Array.map texts) [| [ "first" ]; [ "low"; "high" ]; [ "last" ] |] "three sheets"
+            let placed = out.[1].Boxes |> Array.choose (function Flow.Box.Run r -> Some(r.X, r.Y, r.From.At) | _ -> None)
+            Expect.equal placed [| 20.0, 120.0, [ 1; 0; 0; 0 ]; 110.0, 30.0, [ 1; 1; 0; 0 ] |] "from the margin"
+
         testCase "a long paragraph is cut between rows, nothing lost, nothing outside the margins" <| fun () ->
             let words = [ for i in 1 .. 200 -> "w" + string i ]
             let out = pages (String.concat " " words)

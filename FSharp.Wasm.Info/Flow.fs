@@ -120,7 +120,9 @@ type Block =
       Head: Box[]
       HeadHeight: float
       Keep: bool
-      NewPage: bool }
+      NewPage: bool
+      /// A `page`: nothing else goes on the sheet it is on.
+      Sheet: bool }
 
 /// The space between two blocks at a size of text.
 let gap (size: float) : float = size * 0.7
@@ -497,6 +499,24 @@ type private Setter(host: Host, size: float) =
             top
         | Kind.Table -> this.Table(at, node.Kids, x, y, w, ink)
         | Kind.Chart -> this.Drawn(at, node, x, y, w)
+        | Kind.Frame ->
+            let number (name: string) (fallback: float) = match Element.prop name node with Num n -> n | _ -> fallback
+            let left, top = number "x" 0.0, number "y" 0.0
+            // what is placed does not go on with the text of what was set before it
+            last <- -1
+            let bottom = this.Blocks(at, node.Kids, source, x + left, y + top, number "w" (w - left), ink)
+            max bottom (y + top + number "h" 0.0)
+        | Kind.Page ->
+            // what is on a page stands where it says, over each other, and a page is not cut
+            let outer = cutting
+            cutting <- false
+            let bottom =
+                node.Kids
+                |> List.indexed
+                |> List.fold (fun lowest (i, kid) -> max lowest (this.Block(child at i, kid, source, x, y, w, ink, true))) y
+            cutting <- outer
+            cut bottom
+            bottom
         | Kind.Rule when Element.str "set" node = "space" ->
             let bottom = y + size * 1.3
             cut bottom
@@ -547,7 +567,8 @@ let block (host: Host) (size: float) (source: int -> int voption) (width: float)
       Head = [| for b in head -> move 0.0 -headTop b |]
       HeadHeight = headHeight
       Keep = node.Kind = Kind.Heading
-      NewPage = Element.flag "newPage" node }
+      NewPage = Element.flag "newPage" node || node.Kind = Kind.Page
+      Sheet = node.Kind = Kind.Page }
 
 /// The paper a document is cut into: the size of a page, the margin around it, the size of its text, and what stands at the head and the foot of each page; their `field`s `page` and `pages`
 /// say which page of how many it is.
@@ -578,7 +599,10 @@ let private cutPages (setting: Setting) (top: float) (bottom: float) (blocks: Bl
     let pages = ResizeArray<Page>()
     let boxes = ResizeArray<Box>()
     let mutable y = top
+    // a `page` stands on the sheet: what follows takes the next
+    let mutable taken = false
     let turn () =
+        taken <- false
         pages.Add { Width = setting.Width; Height = setting.Height; Boxes = boxes.ToArray() }
         boxes.Clear()
         y <- top
@@ -603,7 +627,7 @@ let private cutPages (setting: Setting) (top: float) (bottom: float) (blocks: Bl
         match list with
         | [] -> ()
         | block :: rest ->
-            if block.NewPage && boxes.Count > 0 then turn ()
+            if (block.NewPage || taken) && boxes.Count > 0 then turn ()
             if y > top then y <- y + gap setting.Size
             // a heading needs room for itself and the first row of what follows
             let needed =
@@ -631,6 +655,7 @@ let private cutPages (setting: Setting) (top: float) (bottom: float) (blocks: Bl
                     y <- top + block.HeadHeight
             place block from Double.MaxValue
             y <- y + (block.Height - from)
+            taken <- block.Sheet
             lay rest
     lay blocks
     if boxes.Count > 0 || pages.Count = 0 then turn ()

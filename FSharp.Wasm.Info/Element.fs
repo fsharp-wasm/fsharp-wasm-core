@@ -64,6 +64,12 @@ module Kind =
     let Axis = "axis"
     [<Literal>]
     let Note = "note"
+    /// A sheet of its own on which what is below stands where it says.
+    [<Literal>]
+    let Page = "page"
+    /// What is placed, not flowed: `x`, `y`, `w`, `h` from where it stands.
+    [<Literal>]
+    let Frame = "frame"
 
 module Element =
 
