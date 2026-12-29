@@ -5,6 +5,8 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- 2026-12-29: `System.Random` for programs compiled by fsharp-wasm (fsharp-wasm#67): a seed gives .NET's sequence (`Next`, `NextDouble`, `NextSingle`, `NextInt64`, `NextBytes`, `Random.Shared`); an unseeded one takes its seed from the host's
+  `Math.random`, which only a module that makes one imports. The class cannot be derived from.
 - 2026-12-29: `FSharp.Wasm.Info`: pictures and names (`Kind.Image`, `Names`), templates (`Kind.Field`, `Template.fields` / `fill` / `names` / `unknown`, `Merge`). `PdfTemplate` is now this template set on pages; it renders as before, save that a value with a line end inside a code block of a template is a paragraph for each line.
 - 2026-12-29: `FSharp.Wasm.Info.Flow`: one layout for screen and paper. A document is set into runs, fills and objects that know their place in the source, and cut into pages (a heading is not left
   alone at the foot, a table repeats its head, `newPage` starts a sheet), with a head and a foot on each page and their `page` / `pages` fields (`Flow.Setting.numbered`).
