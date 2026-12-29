@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Added
 - 2026-12-29: `FSharp.Wasm.Info`: pictures and names (`Kind.Image`, `Names`), templates (`Kind.Field`, `Template.fields` / `fill` / `names` / `unknown`, `Merge`). `PdfTemplate` is now this template set on pages; it renders as before, save that a value with a line end inside a code block of a template is a paragraph for each line.
+- 2026-12-29: `FSharp.Wasm.Info.Flow`: one layout for screen and paper. A document is set into runs, fills and objects that know their place in the source, and cut into pages (a heading is not left
+  alone at the foot, a table repeats its head, `newPage` starts a sheet), with a head and a foot on each page and their `page` / `pages` fields (`Flow.Setting.numbered`).
+- 2026-12-29: `FSharp.Wasm.Documents.PdfWrite.render`: any element tree as a PDF, set by `Flow`: JPEG and PNG pictures (with transparency), bookmarks from the headings, live links, aligned and
+  proportioned table columns, `set="fields"` lists as two columns, `set="sign"` and `set="space"` rules.  `PdfWrite.write` is unchanged.
 
 ### Fixed
 - 2026-12-26: `FSharp.Wasm.Persist.StrMap`: two keys of one hash stayed in the order they were added, so two maps with the same entries could be unequal.
