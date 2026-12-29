@@ -282,6 +282,9 @@ module PdfWrite =
         | Flow.Ink.Panel -> "0.95 0.95 0.96"
         | Flow.Ink.Bar -> "0.76 0.76 0.80"
         | Flow.Ink.Line -> "0.82 0.82 0.85"
+        | Flow.Ink.Rgb c ->
+            let part (shift: int) = number (float ((c >>> shift) &&& 255) / 255.0)
+            part 16 + " " + part 8 + " " + part 0
         | _ -> "0 0 0"
 
     /// A link that leads out of the document.
@@ -295,8 +298,28 @@ module PdfWrite =
         let up (y: float) = number (sheet.Height - y)
         let fill (ink: Flow.Ink) (x: float) (y: float) (w: float) (h: float) =
             out.Append(colour ink + " rg " + number x + " " + up (y + h) + " " + number w + " " + number h + " re f\n") |> ignore
+        let at (p: Flow.Point) = number p.X + " " + up p.Y
+        let shape (segments: Flow.Segment[]) (paint: Flow.Paint) =
+            paint.Fill |> ValueOption.iter (fun ink -> out.Append(colour ink + " rg\n") |> ignore)
+            paint.Stroke |> ValueOption.iter (fun ink -> out.Append(colour ink + " RG " + number paint.Width + " w\n") |> ignore)
+            for segment in segments do
+                out.Append(
+                    match segment with
+                    | Flow.MoveTo p -> at p + " m\n"
+                    | Flow.LineTo p -> at p + " l\n"
+                    | Flow.CurveTo(a, b, c) -> at a + " " + at b + " " + at c + " c\n"
+                    | Flow.Close -> "h\n")
+                |> ignore
+            out.Append(
+                match paint.Fill, paint.Stroke with
+                | ValueSome _, ValueSome _ -> "B\n"
+                | ValueSome _, _ -> "f\n"
+                | _, ValueSome _ -> "S\n"
+                | _ -> "n\n")
+            |> ignore
         for box in sheet.Boxes do
             match box with
+            | Flow.Shape(segments, paint) -> shape segments paint
             | Flow.Fill(r, ink) -> fill ink r.X r.Y r.W r.H
             | Flow.Box.Run r ->
                 let baseline = r.Y + r.H * 0.5 + r.Size * 0.35
@@ -324,7 +347,12 @@ module PdfWrite =
                 match picture (Element.str "src" e) with
                 | ValueSome i ->
                     out.Append("q " + number r.W + " 0 0 " + number r.H + " " + number r.X + " " + up (r.Y + r.H) + " cm /Im" + string i + " Do Q\n") |> ignore
-                | ValueNone -> ()
+                // what nobody drew says what it is
+                | ValueNone ->
+                    let says = match Element.str "alt" e with "" -> Element.str "title" e | alt -> alt
+                    if says <> "" then
+                        out.Append(colour Flow.Ink.Muted + " rg BT /" + faceName { Bold = false; Italic = true; Mono = false } + " 10.00 Tf " + number r.X + " " + up (r.Y + 12.0) + " Td " + literal says + " Tj ET\n")
+                        |> ignore
         out.ToString(), List.ofSeq links
 
     /// A heading in the list of bookmarks, with those below it.
@@ -373,9 +401,8 @@ module PdfWrite =
                     | ValueNone -> found) found root) []
         |> List.rev
 
-    /// A document as a PDF: set by `Flow`, as a preview sets it, on pages of the setting's size; its headings are bookmarks, its links to headings and to the web are live.  `pictures` gives the
-    /// bytes of a picture's address (`inlined` for the ones the document carries); a picture that is not given, or is of a form a PDF does not take, shows its description.
-    let render (title: string) (setting: Flow.Setting) (pictures: string -> byte[] voption) (document: Element) : byte[] =
+    /// `render` with a hand for what the layout cannot draw itself (a chart): `draw element width height` gives its boxes from its own top left corner, lengths in points.
+    let renderDrawn (draw: Element -> float -> float -> Flow.Box[] voption) (title: string) (setting: Flow.Setting) (pictures: string -> byte[] voption) (document: Element) : byte[] =
         let images = taken pictures (document :: ([ setting.Header; setting.Footer ] |> List.choose ValueOption.toOption))
         let indexed = images |> List.mapi (fun i (src, _) -> src, i) |> Map.ofList
         let picture (src: string) = match Map.tryFind src indexed with Some i -> ValueSome i | None -> ValueNone
@@ -388,7 +415,8 @@ module PdfWrite =
                     | ValueSome i ->
                         let image = snd images.[i]
                         ValueSome(struct (float image.Width * 0.75, float image.Height * 0.75))
-                    | ValueNone -> ValueNone }
+                    | ValueNone -> ValueNone
+              Draw = draw }
         let sheets = Flow.pages setting host document
         // after the catalog, the page tree, the fonts and the title: two objects for each page, then the bookmarks, then the pictures
         let info = 3 + faces.Length
@@ -449,3 +477,8 @@ module PdfWrite =
         @ bookmarks
         @ List.concat pictureObjects
         |> file info
+
+    /// A document as a PDF: set by `Flow`, as a preview sets it, on pages of the setting's size; its headings are bookmarks, its links to headings and to the web are live.  `pictures` gives the
+    /// bytes of a picture's address (`inlined` for the ones the document carries); a picture that is not given, or is of a form a PDF does not take, shows its description.
+    let render (title: string) (setting: Flow.Setting) (pictures: string -> byte[] voption) (document: Element) : byte[] =
+        renderDrawn (fun _ _ _ -> ValueNone) title setting pictures document

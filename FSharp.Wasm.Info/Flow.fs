@@ -28,6 +28,21 @@ type Ink =
     | Bar
     /// A rule, the line under a heading or a row of a table.
     | Line
+    /// A colour of a drawing's own, `0xRRGGBB`.
+    | Rgb of int
+
+[<Struct>]
+type Point = { X: float; Y: float }
+
+/// A step of the outline of a shape.
+type Segment =
+    | MoveTo of Point
+    | LineTo of Point
+    | CurveTo of first: Point * second: Point * upTo: Point
+    | Close
+
+[<Struct>]
+type Paint = { Fill: Ink voption; Stroke: Ink voption; Width: float }
 
 /// Where a box comes from: the element by its path from the block, and for text the unit of its own text it starts at, and the place of that in the source (`Line` -1: it has none).
 [<Struct>]
@@ -52,11 +67,50 @@ type Box =
     | Fill of Rect * Ink
     /// A picture, a task box (a list `item` with `task`): drawn by whoever knows the element's kind.
     | Object of Rect * element: Element * from: Source
+    /// An outline, filled, stroked or both: what a drawing is made of beside runs and fills.
+    | Shape of Segment[] * Paint
 
-/// What a layout is handed: `Advances face size text` is the distance of each unit of the text from its start (one longer than the text), `Size` the natural size of an object that is there.
+/// What a layout is handed: `Advances face size text` is the distance of each unit of the text from its start (one longer than the text), `Size` the natural size of an object that is there,
+/// `Draw` the boxes of an object (a chart) at a width and a height, from its own top left corner, where whoever lays out can draw it; otherwise it stays an `Object`.
 type Host =
     { Advances: Face -> float -> string -> float[]
-      Size: Element -> struct (float * float) voption }
+      Size: Element -> struct (float * float) voption
+      Draw: Element -> float -> float -> Box[] voption }
+
+let private points (segment: Segment) =
+    match segment with
+    | MoveTo p
+    | LineTo p -> [ p ]
+    | CurveTo(a, b, c) -> [ a; b; c ]
+    | Close -> []
+
+/// The top and the bottom of a box (of a shape: of its points, the handles of its curves among them).
+let bounds (box: Box) : struct (float * float) =
+    match box with
+    | Box.Run r -> struct (r.Y, r.Y + r.H)
+    | Fill(r, _)
+    | Object(r, _, _) -> struct (r.Y, r.Y + r.H)
+    | Shape(segments, _) ->
+        let ys = [ for s in segments do for p in points s -> p.Y ]
+        if ys.IsEmpty then struct (0.0, 0.0) else struct (List.min ys, List.max ys)
+
+/// The box moved.
+let move (dx: float) (dy: float) (box: Box) : Box =
+    let point (p: Point) = { X = p.X + dx; Y = p.Y + dy }
+    let rect (r: Rect) = { r with X = r.X + dx; Y = r.Y + dy }
+    match box with
+    | Box.Run r -> Box.Run { r with X = r.X + dx; Y = r.Y + dy }
+    | Fill(r, ink) -> Fill(rect r, ink)
+    | Object(r, e, from) -> Object(rect r, e, from)
+    | Shape(segments, paint) ->
+        let moved =
+            segments
+            |> Array.map (function
+                | MoveTo p -> MoveTo(point p)
+                | LineTo p -> LineTo(point p)
+                | CurveTo(a, b, c) -> CurveTo(point a, point b, point c)
+                | Close -> Close)
+        Shape(moved, paint)
 
 /// A block as set, from its own top: what it draws, where it may be cut across pages, what stands again after a cut (the head of a table), and whether it stays with what follows.
 type Block =
@@ -170,13 +224,15 @@ type private Setter(host: Host, size: float) =
                 match boxes.[i] with
                 | Box.Run r -> reaches r.Y (r.X + width r.Face r.Size (r.Text.TrimEnd()))
                 | Object(r, _, _) -> reaches r.Y (r.X + r.W)
-                | Fill _ -> ()
+                | Fill _
+                | Shape _ -> ()
             let shift (y: float) = max 0.0 (x + w - reach.[y]) * share
             for i in from .. boxes.Count - 1 do
                 match boxes.[i] with
                 | Box.Run r -> boxes.[i] <- Box.Run { r with X = r.X + shift r.Y }
                 | Object(r, e, source) -> boxes.[i] <- Object({ r with X = r.X + shift r.Y }, e, source)
-                | Fill _ -> ()
+                | Fill _
+                | Shape _ -> ()
             last <- -1
 
     /// Words of one block of a document, aligned as it asks.
@@ -382,6 +438,24 @@ type private Setter(host: Host, size: float) =
             top <- this.Block(child at i, node, source, x, top, w, ink, (i = 0)))
         top
 
+    /// An object that is a block of its own, a chart: drawn where the host can, otherwise left as an object of the size the host says, or of a chart's shape.
+    member private _.Drawn(at: Path, node: Element, x: float, y: float, w: float) : float =
+        let struct (pw, ph) = sizeOf node w |> ValueOption.defaultValue (struct (w, min (w * 0.5625) (size * 22.0)))
+        let struct (line, col) = placeOf node
+        let from = { At = at; Offset = 0; Line = line; Col = col }
+        match host.Draw node pw ph with
+        | ValueSome drawing ->
+            // what a drawing writes is found as the object's
+            for box in drawing do
+                boxes.Add(
+                    match move x y box with
+                    | Box.Run r -> Box.Run { r with From = from }
+                    | other -> other)
+        | ValueNone -> boxes.Add(Object({ X = x; Y = y; W = pw; H = ph }, node, from))
+        last <- -1
+        cut (y + ph)
+        y + ph
+
     member this.Block(at: Path, node: Element, source: int -> int voption, x: float, y: float, w: float, ink: Ink, first: bool) : float =
         match node.Kind with
         | Kind.Heading ->
@@ -422,6 +496,7 @@ type private Setter(host: Host, size: float) =
                 top <- if item.Kids.IsEmpty then top + lh else this.Blocks(child at i, item.Kids, source, x + 28.0, top, w - 28.0, ink))
             top
         | Kind.Table -> this.Table(at, node.Kids, x, y, w, ink)
+        | Kind.Chart -> this.Drawn(at, node, x, y, w)
         | Kind.Rule when Element.str "set" node = "space" ->
             let bottom = y + size * 1.3
             cut bottom
@@ -451,12 +526,6 @@ type private Setter(host: Host, size: float) =
     member _.Cuts = cuts
     member _.Head = head
 
-let private move (dx: float) (dy: float) (box: Box) : Box =
-    match box with
-    | Box.Run r -> Box.Run { r with X = r.X + dx; Y = r.Y + dy }
-    | Fill(r, ink) -> Fill({ r with X = r.X + dx; Y = r.Y + dy }, ink)
-    | Object(r, e, from) -> Object({ r with X = r.X + dx; Y = r.Y + dy }, e, from)
-
 /// Set one block of a document at a width and a size of text.  `first` is the block at the top, which has no space above a heading; `source` is the length of a line of the text the document was
 /// read from, where there is one.
 let block (host: Host) (size: float) (source: int -> int voption) (width: float) (first: bool) (node: Element) : Block =
@@ -467,8 +536,10 @@ let block (host: Host) (size: float) (source: int -> int voption) (width: float)
     let headTop, headHeight =
         if head.Count = 0 then 0.0, 0.0
         else
-            let top = head |> Seq.map (function Box.Run r -> r.Y - 4.0 | Fill(r, _) -> r.Y | Object(r, _, _) -> r.Y) |> Seq.min
-            let bottom = head |> Seq.map (function Box.Run r -> r.Y + r.H + 4.0 | Fill(r, _) -> r.Y + r.H | Object(r, _, _) -> r.Y + r.H) |> Seq.max
+            // text keeps the room around it that a row of a table gives it
+            let around (box: Box) = match box with Box.Run _ -> 4.0 | _ -> 0.0
+            let top = head |> Seq.map (fun b -> let struct (t, _) = bounds b in t - around b) |> Seq.min
+            let bottom = head |> Seq.map (fun b -> let struct (_, u) = bounds b in u + around b) |> Seq.max
             top, bottom - top
     { Boxes = setter.Boxes.ToArray()
       Height = height
@@ -516,13 +587,14 @@ let private cutPages (setting: Setting) (top: float) (bottom: float) (blocks: Bl
         let shift = y - from
         for box in block.Boxes do
             match box with
-            | Box.Run r -> if r.Y >= from && r.Y < upTo then boxes.Add(move setting.Margin shift box)
-            | Object(r, _, _) -> if r.Y >= from && r.Y < upTo then boxes.Add(move setting.Margin shift box)
             // a fill that spans a cut (a panel, a bar) goes on over it
             | Fill(r, ink) ->
                 let a = max r.Y from
                 let z = min (r.Y + r.H) upTo
                 if z > a then boxes.Add(Fill({ X = r.X + setting.Margin; Y = a + shift; W = r.W; H = z - a }, ink))
+            | _ ->
+                let struct (start, _) = bounds box
+                if start >= from && start < upTo then boxes.Add(move setting.Margin shift box)
     // what a block needs of a page to begin on it: its first row, a table also the one under its head
     let firstCut (block: Block) =
         if block.Cuts.Length = 0 then block.Height
@@ -569,7 +641,7 @@ let private under (i: int) (box: Box) : Box =
     match box with
     | Box.Run r -> Box.Run { r with From = { r.From with At = i :: r.From.At } }
     | Object(r, e, from) -> Object(r, e, { from with At = i :: from.At })
-    | fill -> fill
+    | other -> other
 
 /// Blocks one under the other from `(x, y)`, for what stands on every page.
 let private stacked (setting: Setting) (x: float) (y: float) (blocks: Block list) : Box[] =

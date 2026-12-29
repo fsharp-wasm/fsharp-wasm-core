@@ -52,6 +52,18 @@ module Kind =
     let Rule = "rule"
     [<Literal>]
     let FrontMatter = "front"
+    /// Cells: a `table` below it, or a `Doc`'s map of them.
+    [<Literal>]
+    let Sheet = "sheet"
+    /// A chart: `of` names its kind, its data is referred to (`x="#data!A2:A13"`), its parts are `series`, `axis` and `note` below it.
+    [<Literal>]
+    let Chart = "chart"
+    [<Literal>]
+    let Series = "series"
+    [<Literal>]
+    let Axis = "axis"
+    [<Literal>]
+    let Note = "note"
 
 module Element =
 

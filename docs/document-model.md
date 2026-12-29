@@ -114,18 +114,20 @@ type Box =
     | Run of Run                                             // text of one face on a row: place, face, size, ink, link, source
     | Fill of Rect * Ink                                     // panels, bars, lines
     | Object of Rect * element: Element * from: Source       // a picture, a task box: left to whoever knows the kind
+    | Shape of Segment[] * Paint                             // lines and curves of a drawing, filled and stroked
 type Page = { Width: float; Height: float; Boxes: Box[] }
 
 /// What a layout cannot know itself: the widths of text and the sizes of objects.
 type Host =
     { Advances: Face -> float -> string -> float[]
-      Size: Element -> struct (float * float) voption }
+      Size: Element -> struct (float * float) voption
+      Draw: Element -> float -> float -> Box[] voption }     // a chart at a width and a height, where the host can
 
 Flow.block : Host -> size -> source -> width -> first -> Element -> Block      // one block, for a screen that keeps what it has set
 Flow.pages : Setting -> Host -> Element -> Page[]                             // paper: page size, margin, size of text, header, footer
 ```
 
-Curves (`Path`) and a drawing handed in for an object (`Draw`) come with the chart that needs them (step 5).
+Curves (`Shape`) and a drawing handed in for an object (`Draw`) are built for the chart (step 5): `PdfWrite.renderDrawn` puts it on paper, lowering a chart's `Scene` into boxes is the graphics' part.
 
 It lives in core (`FSharp.Wasm.Info.Flow`), because an application that only hands out a PDF must not need graphics.  `DocumentView` draws the boxes as a `Scene` (SVG follows from `Scene.Svg`) and an
 `Object` live, by its kind; `PdfWrite` writes boxes, so for paper graphics hands in `Draw`, lowering a `Scene` as `Svg` does (gradients flattened to one colour at first).  That is how a chart reaches a
@@ -159,7 +161,7 @@ Each step ships with its consumer and leaves the old surface in place until that
 | 3 (built) | `Flow`, from `DocumentPage` | plan editor preview, then its export as PDF | the same fragments and decorations as before on 525 Markdown files at 5 widths and 3 sizes (with one slack of 0.001 px for exact fits on both sides) |
 | 4 (built in core) | `Flow` under `PdfWrite.render`; header, footer, page numbers, images in a PDF, a line to sign | plan editor, then Teach's papers | papers compared page by page before and after, when Teach moves; `PdfWrite.write` stays until then |
 | 4b | a template edited on the page it prints as; fields and tables picked from a list, by finger and by keyboard | Teach | a school changes a paper without writing markup |
-| 5 | `sheet`, `chart`: on screen first (needs no `Flow`), then into the PDF through `Draw` | plots session, Teach or accounting | a changed cell redraws the chart |
+| 5 (core built) | `sheet`, `chart`: on screen first (needs no `Flow`), then into the PDF through `Draw` | plots session, Teach or accounting | a changed cell redraws the chart |
 | 6 (first part built) | the DOCX package, round trip; new letters written from it | plan editor, then Teach | files opened again in LibreOffice (by hand 2026-12-29; not yet in CI) |
 | 7 | `page` / `frame`; newsletter, widget editor, SCADA as views | each in its repository | their outputs byte for byte |
 
