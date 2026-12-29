@@ -53,7 +53,7 @@ with.  "Together with the scene graph" therefore means: one direction, `Element 
 
 **The user interface of a running application is not a document.**  The shell, its windows and panels, the inspector, a dialog: they are code, a function of the application's state to a `Scene`.  Putting
 them into the tree would give up the types of the widgets for string properties and gain nothing that anyone saves.  What a person **authors** is a document, including a screen they design (widget editor,
-SCADA mimic, a slide).  This reads the wish "the widgets become views of it" narrowly; it is the maintainer's to decide (section 9).
+SCADA mimic, a slide).  **Decided by the maintainer, 2026-12-29:** the user interface of the applications stays outside the model.
 
 ## 4. What `Element` needs
 
@@ -174,6 +174,7 @@ as WebAssembly GC), a block moved to another parent is a new node, two replicas 
 
 ## 9. For the maintainer
 
-1. **Running user interface outside the model** (section 3): recommended.
-2. **PDF fonts**: embed our fonts (any script, the same as the screen; work in `PdfWrite`) or stay with Helvetica and Windows-1252 for now.  Recommended: Helvetica until step 4, then embedding.
-3. **Lossless Word before PowerPoint** (step 6 before slides): recommended, because comments going back into the file they came from is what a user of the plan editor lacks.
+Decided 2026-12-29: the running user interface stays outside the model (section 3).  Open, with the recommendation:
+
+1. **PDF fonts**: embed our fonts (any script, the same as the screen; work in `PdfWrite`) or stay with Helvetica and Windows-1252 for now.  Recommended: Helvetica until step 4, then embedding.
+2. **Lossless Word before PowerPoint** (step 6 before slides): recommended, because comments going back into the file they came from is what a user of the plan editor lacks.
