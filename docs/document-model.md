@@ -1,6 +1,7 @@
 # One document model
 
-Status: **proposal**, 2026-12-29 ([fsharp-wasm-core#41](https://github.com/fsharp-wasm/fsharp-wasm-core/issues/41)).  Design only: nothing here is built unless it says so.  It continues
+Status: **proposal**, 2026-12-29 ([fsharp-wasm-core#41](https://github.com/fsharp-wasm/fsharp-wasm-core/issues/41)), with the reviews of the Teach and plots sessions of the same day worked in.
+Design only: nothing here is built unless it says so.  It continues
 [information-graph.md](information-graph.md), follows [consolidation.md](consolidation.md) for every merge and [office-formats.md](office-formats.md) for the office packages.
 
 ## The decision
@@ -66,48 +67,81 @@ property `name`, and a property that points holds `"#name"`; `Info.create` and `
 | kind | properties (beside `name`) | from | first consumer |
 |---|---|---|---|
 | `image` (media too) | `src`, `alt`, `width` | Markdown, DOCX | plan editor |
-| `field` | `name` of the value; `table` when it is one | templates | Teach |
+| `field` | `key` of the value; `table` when it is one | templates | Teach |
 | `sheet` | `cells` (a map in the `Doc`) or `table` | XLSX | Teach or accounting |
-| `chart` | `data` = `"#sheet"`, `range`, the spec | XLSX, PPTX, authors | with the plots session |
+| `chart` | `of`, with `series`, `axis` and `note` children (below) | XLSX, PPTX, authors | with the plots session |
 | `embed` | `type` (the application's), `src` | any | when a consumer asks |
 | `page`, `frame` | `x`, `y`, `w`, `h`, `rotate` for what is placed, not flowed | PPTX, designers | widget editor |
 
+`name` is only ever what a reference points at; what a `field` asks for is its `key`, so that `{{school}}` can stand twice.
+
+What a printed paper says beyond text is a property, not a kind: `newPage` on a block that starts a sheet, `width` (relative) on a header `cell`, `set="fields"` on a list set as label and value,
+`set="space"` on a `rule` that is room and no line.
+
 `Kind` stays open: what only one application has is its own, with a prefix (`mail.button`).  Its typed record stays its view (`Block ⇄ Element`), so that its inspector and renderers do not change.
 
-**Bytes are never in the tree.**  `src` is `sha256:<hex>` into a package (a `Zip`) beside the document.  `Store` holds text under a key; a blob seam beside it is needed (the sealed files of
-`FSharp.Wasm.Accounts` are a candidate to build on, not yet looked at).
+**Bytes are never in the tree.**  `src` is `sha256:<hex>` into a package (a `Zip`) beside the document.  `Store` holds text under a key; a blob seam beside it is needed.  The sealed files of
+`FSharp.Wasm.Accounts` (`Driver.Files`, at most 500 000 bytes a file) can carry it, but **a server must not see the hash of what it cannot read**: it could confirm a guess of a known file.  The hash stays
+inside the sealed package, and the sealed shelf has ids of its own.
 
-**Data is not copied into nodes.**  A sheet's cells are a map of its node and are computed by `Formula`; a table of many rows stays a `Frame.Table` the node names.  A chart depends on them by reference,
-so that a calc draws it again when a cell changes.
+**Data is not copied into nodes.**  A sheet's cells are a map of its node and are computed by `Formula`; a table of many rows stays a `Frame.Table` the node names.
+
+### Charts
+
+An `Atom` has no arrays, so a chart **names** its data (a range of a `sheet`, or columns of a table); values cached in an XLSX or PPTX become a sheet of their own, so that there is one way.  Parts are
+children, so that `Info.update` patches one series and two people editing two series do not collide:
+
+```
+chart       of="plot" title subtitle stacking horizontal legend hole start sweep alt
+  series    name kind x="#data!A2:A13" y="#data!B2:B13" size curve group secondary labels color
+  axis      which="x|y|y2" title scale min max format grid zero
+  note      kind="hline|vline|band" value hi label color
+```
+
+`format` is a named atom (`number`, `fixed:2`, `percent`, `si`, `date`); `AxisSpec.Format` is a function and stays code-only, and writing a spec that has one into a document is an error, not a silent
+loss.  Style, motion and theme colours are the host's.  A `Figure` is a function and cannot be stored: figure families (`sankey`, `treemap`, `graph`, `atlas`) become further values of `of`, one at a time
+with a consumer.  The codec (`Element -> (range -> float[]) -> Spec`, run as a calc) belongs to `FSharp.Graphics.Charts.Live`; the resolver is handed in, so it depends on neither `Formula` nor `Frame`,
+and a changed cell redraws the chart.
 
 ## 5. One layout: `Flow`
 
 Today a document is set twice: `DocumentPage` (screen, measured fonts) and `PdfWrite` (its own wrapping with Helvetica's widths).  `Flow` is what `DocumentPage` does, moved down and given pages:
 
 ```fsharp
-/// What a layout needs to know of fonts, handed in: the canvas, GlyphAura or a PDF's standard fonts.
-type Metrics = { Advances: Face -> float -> string -> float[] }
+/// The element a box shows, by its path, and how far into its text: an element made in an editor has no `Origin`.
+type Source = { At: Edit.Path; Offset: int }
 
 type Box =
-    | Run of x: float * y: float * text: string * face: Face * size: float * from: Source
+    | Run of x: float * y: float * angle: float * text: string * face: Face * size: float * from: Source
     | Fill of Rect * Ink
     | Stroke of Rect * Ink
-    | Object of Rect * element: Element            // image, chart, sheet: drawn by whoever knows the kind
+    | Path of Cmd[] * fill: Ink voption * stroke: Ink voption
+    | Object of Rect * element: Element * from: Source      // left to whoever knows the kind
 
 type Page = { Width: float; Height: float; Boxes: Box[] }
 
-Flow.set : Metrics -> Setting -> Element -> Page[]   // Setting: page size (or one endless page), margins, styles by kind
+/// What a layout cannot know itself, handed in: the fonts (canvas, GlyphAura or a PDF's standard fonts) and, where no one can draw an `Object` later, its drawing.
+type Host =
+    { Advances: Face -> float -> string -> float[]
+      Draw: Element -> float -> float -> Box[] voption }
+
+Flow.set : Host -> Setting -> Element -> Page[]   // Setting: page size (or one endless page), margins, header, footer, styles by kind
 ```
 
-It lives in core (`FSharp.Wasm.Info.Flow`), because an application that only hands out a PDF must not need graphics.  `DocumentView` draws the boxes as a `Scene` (SVG follows from `Scene.Svg`), `PdfWrite`
-writes them.  The same pages on screen and paper also need the same fonts: `PdfWrite` embeds none, so until fonts are embedded (GlyphAura reads them; the writer does not yet) a PDF uses Helvetica
+It lives in core (`FSharp.Wasm.Info.Flow`), because an application that only hands out a PDF must not need graphics.  `DocumentView` draws the boxes as a `Scene` (SVG follows from `Scene.Svg`) and an
+`Object` live, by its kind; `PdfWrite` writes boxes, so for paper graphics hands in `Draw`, lowering a `Scene` as `Svg` does (gradients flattened to one colour at first).  That is how a chart reaches a
+PDF without core knowing graphics.  Without a drawing, an object shows its `alt`.  `Flow` keeps what `PdfWrite` does today: a heading is not left alone at the foot, a table repeats its head, and `newPage`
+starts a sheet, so that many records are one file.  Header and footer are elements of the setting, with `field`s for the page and the number of pages.  The same pages on screen and paper also need the same fonts: `PdfWrite` embeds none, so until fonts are embedded (GlyphAura reads them; the writer does not yet) a PDF uses Helvetica
 metrics and a preview of it has to measure with those.
 
 ## 6. Templates
 
 A template is an `Element` tree with `field`s.  `Template.fill : Merge -> Element -> Element` with the rules `PdfTemplate` has (an unknown name stays to be seen, a block whose fields are all empty is left
-out), and the result goes wherever an `Element` goes: screen, PDF, HTML mail, DOCX.  Markdown with `{{name}}` stays one way to write one.  `PdfTemplate.render` keeps its signature and forwards; its tests
-are the characterisation, and Teach's templates keep working unchanged.
+out), and the result goes wherever an `Element` goes: screen, PDF, HTML mail, DOCX.  `Template.names` and `unknown` tell whoever writes one which names the data does not have.  `fill` walks the tree,
+never `plainText`, which would turn line ends into spaces.
+
+A template is **stored as text**: Markdown with `{{name}}`, which the writer gives back as it was read, so that an application can keep it in one field and sync it without a `Doc`, and templates that
+people have changed keep working.  `PdfTemplate.render` keeps its signature and forwards; its tests are the characterisation.
 
 ## 7. Office formats
 
@@ -122,12 +156,15 @@ Each step ships with its consumer and leaves the old surface in place until that
 | step | change | consumer | proof |
 |---|---|---|---|
 | 1 | `image` (Markdown keeps it), names and references | plan editor | screenshots; `read (write (read s))` keeps both |
-| 2 | `field`, `Template.fill`; `PdfTemplate` forwards | Teach | `PdfTemplate`'s tests, byte-equal PDFs |
+| 2 | `field`, `Template.fill` / `names` / `unknown`; `PdfTemplate` forwards | Teach | `PdfTemplate`'s tests, byte-equal PDFs |
 | 3 | `Flow`, from `DocumentPage` | plan editor preview, then its export as PDF | the same pixels as before; time per key at 2 000 lines |
-| 4 | `Flow` under `PdfWrite` | Teach's papers | papers compared page by page before and after |
-| 5 | `sheet`, `chart` | plots session, accounting or Teach | a cell changed redraws the chart |
-| 6 | the DOCX package, round trip | plan editor | files opened again in LibreOffice in CI |
+| 4 | `Flow` under `PdfWrite`; header, footer, page numbers, images in a PDF, a line to sign | Teach's papers | papers compared page by page before and after |
+| 4b | a template edited on the page it prints as; fields and tables picked from a list, by finger and by keyboard | Teach | a school changes a paper without writing markup |
+| 5 | `sheet`, `chart`: on screen first (needs no `Flow`), then into the PDF through `Draw` | plots session, Teach or accounting | a changed cell redraws the chart |
+| 6 | the DOCX package, round trip; new letters written from it | plan editor, then Teach | files opened again in LibreOffice in CI |
 | 7 | `page` / `frame`; newsletter, widget editor, SCADA as views | each in its repository | their outputs byte for byte |
+
+For step 7: HTML from `Element` draws a chart as inline SVG through the same hand-in; mail clients do not show that reliably, so a newsletter needs a raster picture as well.
 
 History for a document in a `Doc` is `Timeline`; `Edit`'s operations stay the words of the editors ([data-layer.md](data-layer.md), point 3;
 [#33](https://github.com/fsharp-wasm/fsharp-wasm-core/issues/33) settles the two histories).
