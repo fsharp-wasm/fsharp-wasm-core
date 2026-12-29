@@ -175,6 +175,31 @@ let private templates =
 
 let private written =
     testList "PdfWrite" [
+        testCase "a document set by Flow: its text read back, headings as bookmarks, links live" <| fun () ->
+            let source = "# Plan\n\nSee [the end](#the-end) and [the site](https://example.org/a).\n\n## The end\n\n- [x] done\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```\ncode\n```"
+            let bytes = PdfWrite.render "Plan" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined (FSharp.Wasm.Info.MarkdownElement.read source)
+            let file = System.String(bytes |> Array.map char)
+            match Pdf.read bytes with
+            | Ok read ->
+                let text = String.concat "\n" read.Lines
+                for word in [ "Plan"; "the end"; "the site"; "done"; "code" ] do
+                    Expect.isTrue (text.Contains word) ("the text has " + word + ": " + text)
+            | Error e -> failwith e
+            Expect.isTrue (file.Contains "/Type /Outlines" && file.Contains "/Title (The end)") "bookmarks"
+            Expect.isTrue (file.Contains "/URI /URI (https://example.org/a)") "a link to the web"
+            Expect.isTrue (file.Contains "/Border [0 0 0] /Dest [") "a link to a heading"
+
+        testCase "pictures the document carries are in the file, with their coverage" <| fun () ->
+            // 2 × 2 pixels, the second with an alpha channel
+            let rgb = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR42mP4z8DAAMIM////ZwAAHu8E/HMcU8wAAAAASUVORK5CYII="
+            let rgba = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP4z8DwHwgbGIC0w38gDwA+Gga7gpmj9AAAAABJRU5ErkJggg=="
+            let source = "![one](" + rgb + ")\n\n![two](" + rgba + ")\n\n![gone](gone.png)"
+            let file = System.String(PdfWrite.render "P" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined (FSharp.Wasm.Info.MarkdownElement.read source) |> Array.map char)
+            let count (what: string) = (file.Length - file.Replace(what, "").Length) / what.Length
+            Expect.equal (count "/Subtype /Image") 3 "two pictures and one coverage"
+            Expect.equal (count "/SMask ") 1 "the second is covered in part"
+            Expect.isTrue (file.Contains "/Im0 Do" && file.Contains "/Im1 Do") "both drawn"
+            Expect.isTrue (file.Contains "(gone)") "what is not there is described"
         testCase "the comments of a document are the comments of a review" <| fun () ->
             let remark (author: string) (wish: Wish) (isDone: bool) =
                 { Wish = wish; Note = { Author = author; Body = "shorter"; Created = 5L }; Replies = [ { Author = "B"; Body = "why?"; Created = 6L } ]

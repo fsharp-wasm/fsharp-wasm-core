@@ -169,4 +169,75 @@ let private templates =
                 "as a document"
     ]
 
-let suites = [ graph; markdown; templates ]
+let private flow =
+    // every unit half the size wide
+    let host : Flow.Host =
+        { Advances = fun _ size s -> [| for i in 0 .. s.Length -> float i * size * 0.5 |]
+          Size = fun _ -> ValueNone }
+    let setting : Flow.Setting = { Width = 200.0; Height = 200.0; Margin = 20.0; Size = 10.0; Header = ValueNone; Footer = ValueNone }
+    let pages (source: string) = Flow.pages setting host (MarkdownElement.read source)
+    let texts (page: Flow.Page) = [ for box in page.Boxes do match box with Flow.Box.Run r -> yield r.Text | _ -> () ]
+    let inside (page: Flow.Page) =
+        page.Boxes
+        |> Array.forall (fun box ->
+            match box with
+            | Flow.Box.Run r -> r.Y >= 20.0 && r.Y + r.H <= 180.0
+            | Flow.Fill(r, _) -> r.Y >= 20.0 && r.Y + r.H <= 180.0
+            | Flow.Object(r, _, _) -> r.Y >= 20.0 && r.Y + r.H <= 180.0)
+    let rows = String.concat "\n" [ for i in 1 .. 30 -> "| r" + string i + " | x |" ]
+    testList "Info.Flow" [
+        testCase "a long paragraph is cut between rows, nothing lost, nothing outside the margins" <| fun () ->
+            let words = [ for i in 1 .. 200 -> "w" + string i ]
+            let out = pages (String.concat " " words)
+            Expect.isTrue (out.Length > 1) "more than a page"
+            Expect.isTrue (Array.forall inside out) "within the margins"
+            let read = [ for page in out do for t in texts page do yield! t.Split(' ') |> Array.filter (fun w -> w <> "") ]
+            Expect.equal read words "every word once, in order"
+
+        testCase "a table has its head on every page" <| fun () ->
+            let out = pages ("| Name | Value |\n| --- | --- |\n" + rows)
+            Expect.isTrue (out.Length > 2) "several pages"
+            Expect.isTrue (Array.forall inside out) "within the margins"
+            for page in out do
+                Expect.equal (List.truncate 2 (texts page)) [ "Name"; "Value" ] "the head first"
+            Expect.equal (out |> Array.sumBy (fun p -> texts p |> List.filter (fun t -> t.StartsWith "r") |> List.length)) 30 "every row once"
+
+        testCase "a heading is not left alone at the foot, and a path leads to its element" <| fun () ->
+            let out = pages ("one\n\ntwo\n\nthree\n\nfour\n\nfive\n\n## Below\n\nunder it\nand on")
+            Expect.equal (texts out.[0] |> List.contains "Below") false "not at the foot"
+            Expect.equal (List.head (texts out.[1])) "Below" "at the head of the next page"
+            let at = out.[1].Boxes |> Array.pick (function Flow.Box.Run r -> Some r.From.At | _ -> None)
+            Expect.equal at [ 5; 0 ] "the text of the sixth block"
+
+        testCase "page numbers at the foot, inside the paper and clear of the text" <| fun () ->
+            let words = String.concat " " [ for i in 1 .. 200 -> "w" + string i ]
+            let out = Flow.pages (Flow.Setting.numbered setting) host (MarkdownElement.read words)
+            out
+            |> Array.iteri (fun i page ->
+                let runs = [ for box in page.Boxes do match box with Flow.Box.Run r -> yield r | _ -> () ]
+                let foot = runs |> List.filter (fun r -> not (r.Text.Contains "w"))
+                Expect.equal (foot |> List.map (fun r -> r.Text) |> String.concat "") (string (i + 1) + " / " + string out.Length) "the number of the page"
+                Expect.isTrue (foot |> List.forall (fun r -> r.Y + r.H <= 200.0)) "on the paper"
+                let last = foot |> List.last
+                Expect.equal (last.X + float last.Text.Length * last.Size * 0.5) 180.0 "at the end of the row"
+                let lowest = runs |> List.filter (fun r -> r.Text.Contains "w") |> List.map (fun r -> r.Y + r.H) |> List.max
+                Expect.isTrue (foot |> List.forall (fun r -> r.Y >= lowest)) "under the text")
+
+        testCase "columns by their parts and their sides, fields as two columns" <| fun () ->
+            let cell (align: string) (width: float) (text: string) =
+                Element.node Kind.Cell [ "width", FSharp.Wasm.Graph.Num width; "align", FSharp.Wasm.Graph.Text align ] [ Element.text text ]
+            let row cells = Element.node Kind.Row [] cells
+            let table = Element.node Kind.Table [] [ row [ cell "" 3.0 "What"; cell "end" 1.0 "Sum" ]; row [ cell "" 3.0 "fee"; cell "end" 1.0 "2.50" ] ]
+            let boxes (node: Element) = (Flow.block host 10.0 (fun _ -> ValueNone) 160.0 true node).Boxes
+            let runs node = [ for box in boxes node do match box with Flow.Box.Run r -> yield r.Text, r.X, r.X + float r.Text.Length * 5.0 | _ -> () ]
+            let placed = runs table
+            Expect.equal (placed |> List.choose (fun (t, _, right) -> if t = "Sum" || t = "2.50" then Some right else None)) [ 152.0; 152.0 ] "both end where the column ends"
+            Expect.equal (placed |> List.pick (fun (t, x, _) -> if t = "Sum" then Some(x > 120.0) else None)) true "the second column has one part of four"
+            let item (text: string) = Element.node Kind.Item [] [ Element.node Kind.Paragraph [] [ Element.text text ] ]
+            let fields = Element.node Kind.List [ "set", FSharp.Wasm.Graph.Text "fields" ] [ item "Name: Ada"; item "Class: 4b" ]
+            let at = runs fields |> List.map (fun (t, x, _) -> t, x)
+            Expect.equal (List.map fst at) [ "Name"; "Ada"; "Class"; "4b" ] "label and value"
+            Expect.equal (snd at.[1]) (snd at.[3]) "the values under each other"
+    ]
+
+let suites = [ graph; markdown; templates; flow ]
