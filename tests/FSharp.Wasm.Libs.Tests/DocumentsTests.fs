@@ -233,6 +233,21 @@ let private written =
                 Expect.isTrue (drawn.Contains part) ("has " + part)
             Expect.isTrue ((file (PdfWrite.render "Chart" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined chart)).Contains "(Sales by month) Tj") "undrawn"
 
+        testCase "a drawing measures with the paper's widths, and turns a text about its start on the baseline" <| fun () ->
+            let face : FSharp.Wasm.Info.Flow.Face = { Bold = false; Italic = false; Mono = false }
+            Expect.equal (PdfWrite.advances face 10.0 "ii" |> Array.map (fun x -> int (x * 100.0 + 0.5))) [| 0; 222; 444 |] "Helvetica's"
+            let chart = FSharp.Wasm.Info.Element.node FSharp.Wasm.Info.Kind.Chart [] []
+            let title (angle: float) (_: FSharp.Wasm.Info.Element) (_: float) (_: float) =
+                ValueSome [|
+                    FSharp.Wasm.Info.Flow.Box.Run
+                        { X = 10.0; Y = 100.0; H = 10.0; Angle = angle; Text = "Revenue"; Face = face; Size = 10.0; Ink = FSharp.Wasm.Info.Flow.Ink.Body
+                          Strike = false; Link = ""; From = { At = []; Offset = 0; Line = -1; Col = 0 } } |]
+            let written (angle: float) =
+                System.String(PdfWrite.renderDrawn (title angle) "Chart" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined chart |> Array.map char)
+            // a quarter turn against the clock: read from below
+            Expect.isTrue ((written (-System.Math.PI / 2.0)).Contains "0.0000 1.0000 -1.0000 0.0000 66.00 677.50 Tm (Revenue) Tj") (written (-System.Math.PI / 2.0))
+            Expect.isTrue ((written 0.0).Contains "66.00 677.50 Td (Revenue) Tj") "level as before"
+
         testCase "a document set by Flow: its text read back, headings as bookmarks, links live" <| fun () ->
             let source = "# Plan\n\nSee [the end](#the-end) and [the site](https://example.org/a).\n\n## The end\n\n- [x] done\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```\ncode\n```"
             let bytes = PdfWrite.render "Plan" FSharp.Wasm.Info.Flow.Setting.a4 PdfWrite.inlined (FSharp.Wasm.Info.MarkdownElement.read source)

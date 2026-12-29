@@ -73,10 +73,13 @@ module PdfWrite =
             lines.Add line
         List.ofSeq lines
 
-    let private number (v: float) : string =
-        let hundredths = int (System.Math.Round(v * 100.0))
-        let a = abs hundredths
-        (if hundredths < 0 then "-" else "") + string (a / 100) + "." + (if a % 100 < 10 then "0" else "") + string (a % 100)
+    /// `v` with decimal places, whatever the culture of the host; `unit` is ten to their number.
+    let private decimals (unit: int) (v: float) : string =
+        let whole = int (System.Math.Round(v * float unit))
+        let a = abs whole
+        (if whole < 0 then "-" else "") + string (a / unit) + "." + (string (unit + a % unit)).Substring 1
+
+    let private number (v: float) : string = decimals 100 v
 
     /// A string of a content stream: parentheses and backslashes escaped, everything beyond ASCII as three octal digits.
     let private literal (s: string) : string =
@@ -259,7 +262,8 @@ module PdfWrite =
             | 0x94 -> if face.Bold then 500 else 333
             | _ -> 556
 
-    let private advances (face: Flow.Face) (size: float) (s: string) : float[] =
+    /// The widths a PDF is set with: the distance of each unit of the text from its start (one longer than the text), in points.  What draws a chart for `renderDrawn` places its labels by them.
+    let advances (face: Flow.Face) (size: float) (s: string) : float[] =
         let xs : float[] = Array.zeroCreate (s.Length + 1)
         for i in 0 .. s.Length - 1 do
             xs.[i + 1] <- xs.[i] + float (advance face s.[i]) * size / 1000.0
@@ -317,14 +321,22 @@ module PdfWrite =
                 | _, ValueSome _ -> "S\n"
                 | _ -> "n\n")
             |> ignore
+        let baseline (r: Flow.Run) = r.Y + r.H * 0.5 + r.Size * 0.35
+        let show (r: Flow.Run) (place: string) =
+            out.Append(colour r.Ink + " rg BT /" + faceName r.Face + " " + number r.Size + " Tf " + place + " " + literal r.Text + " Tj ET\n") |> ignore
         for box in sheet.Boxes do
             match box with
             | Flow.Shape(segments, paint) -> shape segments paint
             | Flow.Fill(r, ink) -> fill ink r.X r.Y r.W r.H
+            // a turned text is the label of a drawing: neither underlined nor a link
+            | Flow.Box.Run r when r.Angle <> 0.0 ->
+                let fine = decimals 10000
+                let c, s = fine (cos r.Angle), sin r.Angle
+                show r (c + " " + fine -s + " " + fine s + " " + c + " " + number r.X + " " + up (baseline r) + " Tm")
             | Flow.Box.Run r ->
-                let baseline = r.Y + r.H * 0.5 + r.Size * 0.35
+                let baseline = baseline r
                 let wide = (advances r.Face r.Size r.Text).[r.Text.Length]
-                out.Append(colour r.Ink + " rg BT /" + faceName r.Face + " " + number r.Size + " Tf " + number r.X + " " + up baseline + " Td " + literal r.Text + " Tj ET\n") |> ignore
+                show r (number r.X + " " + up baseline + " Td")
                 if r.Link <> "" then fill r.Ink r.X (baseline + 1.5) wide 0.5
                 if r.Strike then fill r.Ink r.X (baseline - r.Size * 0.3) wide 0.5
                 if r.Link <> "" then

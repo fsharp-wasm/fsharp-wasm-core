@@ -186,7 +186,7 @@ let private flow =
     let rows = String.concat "\n" [ for i in 1 .. 30 -> "| r" + string i + " | x |" ]
     let chart =
         Element.node Kind.Chart [ "of", Text "plot"; "name", Text "sales"; "alt", Text "Sales by month" ] [
-            Element.leaf Kind.Series [ "x", Text "#data!A2:A13"; "y", Text "#gone!B2:B13"; "color", Text "#ff0000" ] ]
+            Element.leaf Kind.Series [ "x", Text "#data!A2:A13"; "y", Text "#gone!B2:B13"; "totals", Text "#lost!C2:C13"; "labels", Text "#yes"; "color", Text "#ff0000" ] ]
     let document (kids: Element list) = Element.node Kind.Doc [] kids
     testList "Info.Flow" [
         testCase "a reference names what it points at and a part of it; only what points can be broken" <| fun () ->
@@ -194,7 +194,7 @@ let private flow =
             Expect.equal (Names.reference "data") ValueNone "not a reference"
             let sheet = Element.node Kind.Sheet [ "name", Text "data" ] []
             Expect.equal (Names.find "#data!A2:A13" (document [ sheet; chart ])) (Some sheet) "found"
-            Expect.equal (Names.broken (document [ sheet; chart ]) |> List.map fst) [ "#gone!B2:B13" ] "a colour is no reference"
+            Expect.equal (Names.broken (document [ sheet; chart ]) |> List.map fst) [ "#gone!B2:B13"; "#lost!C2:C13" ] "a flag and a colour are no references"
 
         testCase "a chart is left as an object, or drawn by the host where it stands" <| fun () ->
             let said = document [ Element.node Kind.Paragraph [] [ Element.text "Before" ]; chart ]
@@ -210,6 +210,17 @@ let private flow =
                 Expect.equal (a.X, b.X, a.Y - b.Y) (20.0, 180.0, 90.0) "moved to where the chart is"
                 Expect.isTrue (b.Y > 20.0) "under the paragraph"
             | _ -> failwith "not the line as it was drawn"
+
+        testCase "what a drawing writes a little above its own top is on the page, and is no place in the source" <| fun () ->
+            let draw (_: Element) (_: float) (_: float) =
+                ValueSome [|
+                    Flow.Box.Run
+                        { X = 0.0; Y = -3.0; H = 10.0; Angle = 0.0; Text = "100"; Face = { Bold = false; Italic = false; Mono = false }; Size = 8.0; Ink = Flow.Ink.Body
+                          Strike = false; Link = ""; From = { At = []; Offset = 0; Line = 4; Col = 0 } } |]
+            let out = Flow.pages setting { host with Draw = draw } (document [ Element.at 0 0 chart ])
+            match out.[0].Boxes with
+            | [| Flow.Box.Run r |] -> Expect.equal (r.Text, r.Y, r.From.At, r.From.Line) ("100", 17.0, [ 0 ], -1) "kept, found as the chart, no text of the source"
+            | other -> failwithf "%d boxes" other.Length
 
         testCase "a press on a page leads to the place in the source, and the place back to the page" <| fun () ->
             let out = pages "# Title\n\nDear {{learner}}, you are in."

@@ -49,7 +49,7 @@ namespace System.Threading
 type CancellationToken(canceled: bool) =
     member _.IsCancellationRequested = canceled
     member _.CanBeCanceled            = canceled
-    static member val None : CancellationToken = CancellationToken(false)
+    static member None : CancellationToken = CancellationToken(false)
 
 /// CancellationTokenSource — creates and manages CancellationTokens.
 [<AllowNullLiteral>]

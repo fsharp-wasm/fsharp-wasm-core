@@ -21,3 +21,6 @@ typed F#.  Foundation for Emails is Copyright (c) 2017 Foundation, inc. and lice
 FSharp.Wasm.Icons/Lucide.fs is generated from the icons of Lucide (https://lucide.dev, lucide-static 1.77.0): Copyright (c) 2026 Lucide Icons and Contributors, ISC License;
 the icons that Lucide took over from Feather (among them plus, x, check, arrow-up, arrow-down, trash-2, chevron-down, code, monitor, smartphone, minus, info, link, download, upload)
 are Copyright (c) 2013-present Cole Bemis, MIT License.  Both texts are in LICENSES/ISC-MIT-lucide.txt; both are compatible with the Apache License 2.0 of this repository.
+
+FSharp.Wasm.Core/Text/ShowHelpers.fs is a port of the structured formatting of FSharp.Core (src/Compiler/Utilities/sformat.fs of https://github.com/dotnet/fsharp):
+Copyright (c) Microsoft Corporation, MIT License (LICENSES/MIT-fsharp.txt).

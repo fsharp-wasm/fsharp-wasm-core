@@ -15,7 +15,7 @@
        library compiles every group), so that a library written against `System.Math` or `Option` builds the same way in both (measured 2026-12-25: with Collections alone a program from
        packages stopped at `System.Math.get_PI`).
        The exception classes come with Collections too: what a collection raises is then a class a handler can name.  The helpers of `Parse` and `TryParse`
-       come with every selection: `int "42"` is F#, not a part of the library a program opts into.
+       and those of `%A` and `ToString` come with every selection: `int "42"` and `sprintf "%A"` are F#, not a part of the library a program opts into.
        Bcl is the System.* surface written in F# (Exception types, System.Math, interfaces, Task, runtime helpers). -->
   <PropertyGroup>
     <FSharpWasmCoreDir Condition="'$(FSharpWasmCoreDir)' == ''">$(MSBuildThisFileDirectory)</FSharpWasmCoreDir>
@@ -39,6 +39,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)Collections/ListHelpers.fs"                  Condition="$(FSharpWasmCoreOnly.Contains('Lists'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math/MathHelpers.fs"                         Condition="$(FSharpWasmCoreOnly.Contains('Math'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Math/ParseHelpers.fs" />
+    <!-- `%A`, `%O`, `string` of structured values: F#, not a part a program opts into -->
+    <Compile Include="$(MSBuildThisFileDirectory)Text/ShowHelpers.fs" />
     <Compile Include="$(MSBuildThisFileDirectory)Task.fs"                                     Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
     <Compile Include="$(MSBuildThisFileDirectory)RuntimeHelper.fs"                            Condition="$(FSharpWasmCoreOnly.Contains('Bcl'))" />
   </ItemGroup>

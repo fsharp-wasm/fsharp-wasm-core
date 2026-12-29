@@ -77,7 +77,8 @@ type Task(action: unit -> unit) =
         t.Start()
         t
 
-    static member val CompletedTask : Task =
+    // (a property, not `static member val`: a program that never asks for it must not make and start a task at start-up)
+    static member CompletedTask : Task =
         let t = Task(fun () -> ())
         t.Start()
         t
