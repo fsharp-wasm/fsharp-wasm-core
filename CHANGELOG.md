@@ -11,6 +11,8 @@ All notable changes to this project are documented here.
 - 2026-12-29: element kinds `sheet`, `chart`, `series`, `axis`, `note`, `page`, `frame`. `Names.reference` reads `#name!part`; `broken` also checks the data of a chart's series. `Flow` places a
   `page` on a sheet of its own with its `frame`s where they say, takes a drawing of a chart from its host (`Host.Draw`, `Box.Shape`, `Ink.Rgb`), and `PdfWrite.renderDrawn` puts it on paper. `Flow.hit` and `Flow.caret` map a point of a
   page to the source and back, for editing a template on the page it prints as.
+- 2026-12-29: for a drawing: `PdfWrite.advances` is public, `Flow.Run` has an `Angle` (a turned title), a series refers by `totals` (not `labels`, a flag), and what a drawing puts above the first
+  block of a page is no longer dropped.
 - 2026-12-29: `FSharp.Wasm.Documents.DocxWrite`: Word files. `write` makes one from any element tree (headings, lists, tables, links, pictures); `revise` brings the text of an existing file to a
   revised document as tracked changes, word by word, and leaves every other part of the file as it was. A row added to a table arrives as paragraphs after it. `FSharp.Wasm.Data.Xml.write`.
 - 2026-12-29: `FSharp.Wasm.Documents.PdfWrite.render`: any element tree as a PDF, set by `Flow`: JPEG and PNG pictures (with transparency), bookmarks from the headings, live links, aligned and

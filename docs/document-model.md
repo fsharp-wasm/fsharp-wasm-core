@@ -93,7 +93,7 @@ children, so that `Info.update` patches one series and two people editing two se
 
 ```
 chart       of="plot" title subtitle stacking horizontal legend hole start sweep alt
-  series    title kind x="#data!A2:A13" y="#data!B2:B13" size curve group secondary labels color
+  series    title kind x="#data!A2:A13" y="#data!B2:B13" size totals curve group secondary labels color
   axis      which="x|y|y2" title scale min max format grid zero
   note      kind="hline|vline|band" value hi label color
 ```
@@ -111,7 +111,7 @@ A document was set twice: `DocumentPage` (screen, measured fonts) and `PdfWrite`
 /// Where a box comes from: the element by its path (an element made in an editor has no `Origin`), how far into its text, and its place in the source.
 type Source = { At: Edit.Path; Offset: int; Line: int; Col: int }
 type Box =
-    | Run of Run                                             // text of one face on a row: place, face, size, ink, link, source
+    | Run of Run                                             // text of one face on a row: place, angle, face, size, ink, link, source
     | Fill of Rect * Ink                                     // panels, bars, lines
     | Object of Rect * element: Element * from: Source       // a picture, a task box: left to whoever knows the kind
     | Shape of Segment[] * Paint                             // lines and curves of a drawing, filled and stroked

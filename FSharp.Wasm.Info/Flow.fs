@@ -53,6 +53,8 @@ type Run =
     { X: float
       Y: float
       H: float
+      /// How far it is turned: radians clockwise about its start on the baseline (`X`, `Y + H / 2 + 0.35 Size`); 0 is level, which all text of a layout is.  A drawing turns the title of an axis.
+      Angle: float
       Text: string
       Face: Face
       Size: float
@@ -306,7 +308,7 @@ type private Setter(host: Host, size: float) =
                         | _ -> false
                 if not joined then
                     text
-                        { X = x; Y = y; H = lh; Text = words; Face = face; Size = px; Ink = ink; Strike = piece.Strike; Link = piece.Link
+                        { X = x; Y = y; H = lh; Angle = 0.0; Text = words; Face = face; Size = px; Ink = ink; Strike = piece.Strike; Link = piece.Link
                           From = { piece.From with Offset = from; Col = col } }
                 x <- x + width face px words
             let mutable i = 0
@@ -447,11 +449,11 @@ type private Setter(host: Host, size: float) =
         let from = { At = at; Offset = 0; Line = line; Col = col }
         match host.Draw node pw ph with
         | ValueSome drawing ->
-            // what a drawing writes is found as the object's
+            // what a drawing writes is found as the object's, and is no text of the source
             for box in drawing do
                 boxes.Add(
                     match move x y box with
-                    | Box.Run r -> Box.Run { r with From = from }
+                    | Box.Run r -> Box.Run { r with From = { from with Line = -1 } }
                     | other -> other)
         | ValueNone -> boxes.Add(Object({ X = x; Y = y; W = pw; H = ph }, node, from))
         last <- -1
@@ -493,7 +495,7 @@ type private Setter(host: Host, size: float) =
                     let marker = match start with Num n -> string (int n + i) + "." | _ -> "•"
                     boxes.Add(
                         Box.Run
-                            { X = x + 4.0; Y = top; H = lh; Text = marker; Face = { Bold = false; Italic = false; Mono = false }; Size = size; Ink = Ink.Muted; Strike = false; Link = ""
+                            { X = x + 4.0; Y = top; H = lh; Angle = 0.0; Text = marker; Face = { Bold = false; Italic = false; Mono = false }; Size = size; Ink = Ink.Muted; Strike = false; Link = ""
                               From = { from with Line = -1; Col = 0 } })
                 top <- if item.Kids.IsEmpty then top + lh else this.Blocks(child at i, item.Kids, source, x + 28.0, top, w - 28.0, ink))
             top
@@ -609,16 +611,18 @@ let private cutPages (setting: Setting) (top: float) (bottom: float) (blocks: Bl
     /// What of a block lies between `from` and `upTo` of it, at the place the page is at.
     let place (block: Block) (from: float) (upTo: float) =
         let shift = y - from
+        // from its start a block has also what a drawing puts a little above its top
+        let low = if from = 0.0 then Double.MinValue else from
         for box in block.Boxes do
             match box with
             // a fill that spans a cut (a panel, a bar) goes on over it
             | Fill(r, ink) ->
-                let a = max r.Y from
+                let a = max r.Y low
                 let z = min (r.Y + r.H) upTo
                 if z > a then boxes.Add(Fill({ X = r.X + setting.Margin; Y = a + shift; W = r.W; H = z - a }, ink))
             | _ ->
                 let struct (start, _) = bounds box
-                if start >= from && start < upTo then boxes.Add(move setting.Margin shift box)
+                if start >= low && start < upTo then boxes.Add(move setting.Margin shift box)
     // what a block needs of a page to begin on it: its first row, a table also the one under its head
     let firstCut (block: Block) =
         if block.Cuts.Length = 0 then block.Height
