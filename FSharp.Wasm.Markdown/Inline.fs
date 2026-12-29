@@ -1,4 +1,4 @@
-/// The text of a block: emphasis, code, links, images (their description), autolinks, escapes and line breaks, as a flat list of styled runs with their source positions.
+/// The text of a block: emphasis, code, links, images, autolinks, escapes and line breaks, as a flat list of styled runs with their source positions.
 module FSharp.Wasm.Markdown.Inline
 
 open System
@@ -53,6 +53,11 @@ type private Sink(src: Source) =
     member this.Break(text: string, at: int, s: Style) =
         this.Flush()
         runs.Add { Text = text; Style = s; Line = src.Lines.[at]; Col = src.Cols.[at] }
+
+    /// A picture is one run, whatever its description holds (it may hold nothing); `at` is where the description begins.
+    member this.Image(description: string, at: int, s: Style) =
+        this.Flush()
+        runs.Add { Text = description; Style = s; Line = src.Lines.[at]; Col = src.Cols.[at] }
 
     member this.Runs() : Run list =
         this.Flush()
@@ -137,6 +142,12 @@ let private special (t: string) (i: int) (stop: int) (linked: bool) : bool =
     | 'h' -> not linked && startsUrl t i stop
     | _ -> false
 
+/// The text of runs without their styles.
+let plain (runs: Run list) : string =
+    let sb = StringBuilder()
+    for r in runs do sb.Append(r.Text) |> ignore
+    sb.ToString()
+
 let rec private walk (src: Source) (sink: Sink) (style: Style) (from: int) (stop: int) : unit =
     let t = src.Text
     let mutable i = from
@@ -192,7 +203,11 @@ let rec private walk (src: Source) (sink: Sink) (style: Style) (from: int) (stop
             if target < 0 then literal 1
             else
                 let url = address (t.Substring(e + 2, target - e - 2))
-                walk src sink { style with Link = url; Italic = style.Italic || image } (openAt + 1) e
+                if image then
+                    let description = Sink(src)
+                    walk src description Style.plain (openAt + 1) e
+                    sink.Image(plain (description.Runs()), openAt + 1, { style with Image = url })
+                else walk src sink { style with Link = url } (openAt + 1) e
                 i <- target + 1
         | '<' ->
             let e = t.IndexOf('>', i + 1)
@@ -217,9 +232,3 @@ let parse (src: Source) : Run list =
     let sink = Sink(src)
     walk src sink Style.plain 0 src.Text.Length
     sink.Runs()
-
-/// The text of runs without their styles.
-let plain (runs: Run list) : string =
-    let sb = StringBuilder()
-    for r in runs do sb.Append(r.Text) |> ignore
-    sb.ToString()

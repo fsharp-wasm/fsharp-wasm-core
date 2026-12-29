@@ -28,6 +28,12 @@ module Kind =
     let Text = "text"
     [<Literal>]
     let Break = "break"
+    /// A picture: `src` is where it is, its text is what it shows (read aloud, searched, and shown where it cannot be drawn).
+    [<Literal>]
+    let Image = "image"
+    /// A place for a value in a template: `key` names it, `table` says that a table stands there; its text is how it is written (see `Template`).
+    [<Literal>]
+    let Field = "field"
     [<Literal>]
     let Code = "code"
     [<Literal>]

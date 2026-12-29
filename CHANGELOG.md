@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+- 2026-12-29: `FSharp.Wasm.Info`: pictures and names (`Kind.Image`, `Names`), templates (`Kind.Field`, `Template.fields` / `fill` / `names` / `unknown`, `Merge`). `PdfTemplate` is now this template set on pages; it renders as before, save that a value with a line end inside a code block of a template is a paragraph for each line.
+
 ### Fixed
 - 2026-12-26: `FSharp.Wasm.Persist.StrMap`: two keys of one hash stayed in the order they were added, so two maps with the same entries could be unequal.
 - 2026-12-26: `FSharp.Wasm.Store.Files.Http` sent every body as `text/plain`, whatever `Content-Type` the request named, and gave a request without a body an empty content. An API that reads JSON refused it (found building fsharp-wasm-finance-connectors).

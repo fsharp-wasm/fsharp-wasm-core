@@ -22,6 +22,8 @@ let private tricky =
       "| a \\| b | `c` |\n|:---:|---|\n| 1 | 2 |"
       "````\n```\ninner\n```\n````"
       "snake_case stays"
+      "![a \\[b\\]](i.png) and ![](e.png) in [![logo](l.png) home](u)"
+      "**bold ![pic](p.png) bold**\n\n| ![in a cell](c.png) |\n|---|\n| x |"
       "> - quoted\n> - list" ]
 
 let private ids (doc: Doc) (root: int) : (string * int) list =
@@ -48,6 +50,16 @@ let private same (doc: Doc) (root: int) (markdown: string) =
 
 let graph =
     testList "Info.Graph" [
+        testCase "a picture keeps its source and its description is text" <| fun () ->
+            let doc = MarkdownElement.read "See ![the plan](plan.png)."
+            let images = Element.fold (fun found e -> if e.Kind = Kind.Image then (Element.str "src" e, Element.plainText e) :: found else found) [] doc
+            Expect.equal images [ "plan.png", "the plan" ] "image"
+            Expect.equal (Element.plainText doc) "See the plan." "the description is read with the text"
+        testCase "headings are named, doubles are numbered, and a reference to nothing is found" <| fun () ->
+            let doc = MarkdownElement.read "# The Plan: 2027!\n\n## Steps\n\n## Steps\n\n[a](#the-plan-2027) [b](#steps-1) [c](#gone) [d](https://x.y/#z)"
+            Expect.equal (Names.all doc |> List.map fst) [ "the-plan-2027"; "steps"; "steps-1" ] "names"
+            Expect.equal (Names.find "#steps-1" doc |> Option.map Element.plainText) (Some "Steps") "found"
+            Expect.equal (Names.broken doc |> List.map fst) [ "#gone" ] "broken"
         testCase "a reader of an edited text makes what a new one would, and keeps the blocks that read the same" <| fun () ->
             let reader = MarkdownElement.Reader()
             let read (lines: string[]) = reader.Read(lines, FSharp.Wasm.Markdown.Parser.parseLines lines)
@@ -135,4 +147,26 @@ let markdown =
             Expect.equal (MarkdownElement.write doc) "## Built\n\n\\# not a heading" "escaped where it has to be"
     ]
 
-let suites = [ graph; markdown ]
+let private templates =
+    let merge : Merge =
+        { Field = fun name -> (match name with "learner" -> Some "Chipo" | "id" -> Some "7" | "second" -> Some "" | _ -> None)
+          Table = fun name -> (match name with "fees" -> Some([ "Term", 2.0, false; "Paid", 1.0, true ], [ [ "1"; "50" ] ]) | _ -> None) }
+    let read (source: string) = MarkdownElement.read source |> Template.fields
+    testList "Info.Template" [
+        testCase "a template is written as it was read, its places too" <| fun () ->
+            let source = "# Report of {{learner}}\n\n**{{ first_name }}** `{{learner}}` `a {{id}} b` [pay {{learner}}](https://x.example/{{id}})\n\n{{table:fees}}"
+            Expect.equal (MarkdownElement.write (read source)) source "round trip"
+
+        testCase "the names of a template, those of an address too, each once" <| fun () ->
+            Expect.equal (Template.names (read "{{learner}} [{{learner}}](/{{id}}) {{lerner}} {{table: fees}}")) [ "learner"; "id"; "lerner"; "table:fees" ] "in the order written"
+            Expect.equal (Template.unknown merge (read "{{learner}} {{lerner}} {{table:fees}} {{table:none}}")) [ "lerner"; "table:none" ] "the typos"
+
+        testCase "filled: marks stay, addresses too, what says nothing is left out, a table stands where its place was" <| fun () ->
+            let source = "**{{learner}}** [pay](/p/{{id}}) {{lerner}}\n\nAlso {{second}}\n\n- {{second}}\n\n{{table:fees}}"
+            Expect.equal
+                (MarkdownElement.write (Template.fill merge (read source)))
+                "**Chipo** [pay](/p/7) {{lerner}}\n\n| Term | Paid |\n| --- | ---: |\n| 1 | 50 |"
+                "as a document"
+    ]
+
+let suites = [ graph; markdown; templates ]

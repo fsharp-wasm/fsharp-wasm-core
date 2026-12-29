@@ -2,13 +2,14 @@
 /// and column, so that a view can turn a place on the screen back into a place in the source (a comment on the preview is a comment on the text).
 namespace FSharp.Wasm.Markdown
 
-/// How a run of text is set.  `Link` is the address it leads to, "" when it is none.
+/// How a run of text is set.  `Link` is the address it leads to, "" when it is none.  `Image` is the address of a picture, "" when the run is none; its text is the description, in one run.
 type Style =
     { Bold: bool
       Italic: bool
       Code: bool
       Strike: bool
-      Link: string }
+      Link: string
+      Image: string }
 
 /// Text of one style that stands in one piece in the source: it starts at `Col` of line `Line` (both from 0).  A text of "\n" is a hard line break.
 type Run = { Text: string; Style: Style; Line: int; Col: int }
@@ -37,4 +38,4 @@ and Node = { Block: Block; First: int; Last: int }
 and Item = { Task: bool option; Line: int; Children: Node list }
 
 module Style =
-    let plain : Style = { Bold = false; Italic = false; Code = false; Strike = false; Link = "" }
+    let plain : Style = { Bold = false; Italic = false; Code = false; Strike = false; Link = ""; Image = "" }
