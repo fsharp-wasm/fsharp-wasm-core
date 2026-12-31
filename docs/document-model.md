@@ -149,7 +149,7 @@ Signs
 
 A name of its own (`::: aside`) is a group without an outline that keeps its name, so that no div is lost on the way back.  Every output has its own means and they all read the same tree: `Flow`
 (PDF, screen) gives shapes as paths and puts the text of an ellipse or a diamond in the rectangle inside it, centred; columns narrower than nine times the size of the text stand one under the other, and a
-row of columns or a framed box is not cut at the foot of a page.  `DocxWrite.write`
+row of columns or a framed box is not cut at the foot of a page.  `HtmlWrite.page` makes one file without script (flex that wraps, CSS frames, SVG behind an ellipse or a diamond).  `DocxWrite.write`
 makes them tables: Word has no flowing ellipse, so a shaped box is a framed cell there.  `DocxWrite.revise` changes their text in place, as that of any table.
 
 It lives in core (`FSharp.Wasm.Info.Flow`), because an application that only hands out a PDF must not need graphics.  `DocumentView` draws the boxes as a `Scene` (SVG follows from `Scene.Svg`) and an

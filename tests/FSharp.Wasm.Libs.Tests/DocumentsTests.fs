@@ -238,6 +238,19 @@ let private word =
             | Error e -> failwith e
     ]
 
+let private web =
+    testList "HtmlWrite" [
+        testCase "a document as a web page: its marks, its columns and shapes, and no address that runs" <| fun () ->
+            let source =
+                "# The <Plan>\n\nSee **[there](#the-plan)** and [run](javascript:alert(1)).\n\n::: columns\n::: box diamond\n- [x] done\n:::\n::: box round fill=#abc width=2\n| a |\n| ---: |\n| 1 |\n:::\n:::"
+            let page = HtmlWrite.page "A & B" (FSharp.Wasm.Info.MarkdownElement.read source)
+            for part in
+                [ "<title>A &amp; B</title>"; "<h1 id=\"the-plan\">The &lt;Plan&gt;</h1>"; "<a href=\"#the-plan\"><strong>there</strong></a>"; "<div class=\"columns\">"
+                  "style=\"flex-grow:2\""; "<polygon points="; "<input type=\"checkbox\" disabled checked>"; "border-radius:10px"; "background:#aabbcc"; "<td style=\"text-align:right\">1</td>" ] do
+                Expect.isTrue (page.Contains part) ("has " + part + " in " + page)
+            Expect.isFalse (page.Contains "javascript:") "an address that runs is left as text"
+    ]
+
 let private written =
     testList "PdfWrite" [
         testCase "a drawing handed in reaches the page: paths in their colours, and what nobody draws says what it is" <| fun () ->
@@ -322,6 +335,7 @@ let private written =
 
 let suites : Test list =
     [ templates
+      web
       written
       word
       testList "Data.Inflate" [
