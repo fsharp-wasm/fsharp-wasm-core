@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Forecast: a driver model of a company over time.  Rows are named (`Units * Price`, `Cash[-1]`), their formulas are the language of FSharp.Wasm.Formula, and one row says
+       how it folds from months into quarters and years, so that the axes collapse and the numbers stay right.  Scenarios change the drivers and nothing else.  Depends on Formula and Frame; runs under .NET
+       and as WebAssembly GC and is tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>A named driver model over months, quarters and years: formulas by row name, folds, scenarios, checks and templates for service and product companies. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>forecast;budget;finance;formula</PackageTags>
+    <RootNamespace>FSharp.Wasm.Forecast</RootNamespace>
+    <PackageId>FSharp.Wasm.Forecast</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Frame/FSharp.Wasm.Frame.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Model.fs" />
+    <Compile Include="Engine.fs" />
+    <Compile Include="Templates.fs" />
+  </ItemGroup>
+</Project>

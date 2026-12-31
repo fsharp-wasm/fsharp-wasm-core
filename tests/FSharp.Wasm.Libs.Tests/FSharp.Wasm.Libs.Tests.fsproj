@@ -34,6 +34,7 @@
     <Compile Include="ResultsTests.fs" />
     <Compile Include="ApiTests.fs" />
     <Compile Include="PayrollTests.fs" />
+    <Compile Include="ForecastTests.fs" />
     <Compile Include="AccountsTests.fs" />
     <Compile Include="QrTests.fs" />
     <Compile Include="RegistersTests.fs" />
@@ -51,6 +52,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Live/FSharp.Wasm.Live.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Formula/FSharp.Wasm.Formula.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Payroll/FSharp.Wasm.Payroll.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Forecast/FSharp.Wasm.Forecast.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Accounts/FSharp.Wasm.Accounts.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
