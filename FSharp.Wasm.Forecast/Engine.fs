@@ -87,9 +87,7 @@ module Layout =
         shown.ToArray()
 
 module Compile =
-    let private isLetter (c: char) : bool = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c = '_'
-    let private isDigit (c: char) : bool = c >= '0' && c <= '9'
-    let private isIdent (c: char) : bool = isLetter c || isDigit c
+    open Chars
 
     let private refText (col: int) (row: int) : string = CellRef.toString (CellRef.create col row)
 

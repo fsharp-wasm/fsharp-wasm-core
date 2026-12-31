@@ -36,3 +36,8 @@ A scenario changes drivers by code and nothing else; the first is the base.  `Fo
 `Forecast.problems` lists the cells that are errors and the rows whose name starts with `Check` that are not zero (the balance sheet balances: assets less liabilities and equity).  `Validate.model` says what is wrong with names and levels before a book is made.  `Templates.service` and `Templates.products` start a person with the drivers of a company that sells time or goods, the income statement, the balance sheet, the cash flow, key values and the check; the stock is valued at the cost of the month, and tax has no loss carried forward (both are said on the rows).
 
 The first consumer is the forecast of `fsharp-wasm-accounting`.  A second one (the budget of a school, the stock plan of a warehouse) is what moves the template rows into data of the application.
+
+## Changing the outline
+
+`Outline` changes the rows of a model and gives a new one: `insert`, `remove`, `indent`, `move` (a row with what hangs below it), `rename` (the name in every formula, opening and scenario that
+reads it), `readers` (what stands in the way of removing a row) and `freeCode`. Whether the result calculates is asked of a forecast of it.

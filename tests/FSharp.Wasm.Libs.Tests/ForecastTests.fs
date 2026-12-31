@@ -87,6 +87,32 @@ let formulas =
             Expect.equal (Compile.formula tiny f.Layout f.Codes m1 "IF(Units > 1e2, MAX(Price, 5), 0.5)") "IF(B1 > 1e2, MAX(B2, 5), 0.5)" "calls, 1e2 and 0.5 stay"
     ]
 
+let private codes (m: Model) = m.Rows |> Array.map (fun r -> r.Code)
+
+let outline =
+    testList "Forecast.Outline" [
+        testCase "names are mapped where they are names: not in a function, a text or a number" <| fun () ->
+            let up (name: string) = name.ToUpperInvariant()
+            Expect.equal (Outline.mapNames up "max(units, 1e3) * Price[-1] & \"units\"") "max(UNITS, 1e3) * PRICE[-1] & \"units\"" "only the rows"
+        testCase "a renamed row is renamed where it is read, and in the scenarios" <| fun () ->
+            let m = Outline.rename 1 "UnitPrice" tiny
+            Expect.equal m.Rows.[2].Formula "Units * UnitPrice" "the formula"
+            Expect.equal (fst m.Scenarios.[1].Overrides.[0]) "UnitPrice" "the override"
+            Expect.equal (at (Forecast.create m 1) "Revenue" (Layout.monthCol 1)) 1200.0 "and it calculates as before"
+        testCase "what reads a row stands in the way of removing it; a free name gets a number" <| fun () ->
+            Expect.equal (Outline.readers tiny 0 |> Array.map (fun r -> r.Code)) [| "Revenue" |] "revenue reads the units"
+            Expect.equal (Outline.readers tiny 3).Length 0 "nothing reads the growth"
+            Expect.equal (codes (Outline.remove 3 tiny)) [| "Units"; "Price"; "Revenue"; "Cash" |] "gone"
+            Expect.equal (Outline.freeCode tiny "Units") "Units2" "a number"
+        testCase "a block moves, is indented and put back as a whole" <| fun () ->
+            let m = tiny |> Outline.indent 1 1
+            Expect.equal m.Rows.[1].Level 1 "price under units"
+            Expect.equal (Outline.indent 1 0 tiny).Rows.[0].Level 0 "the first row has nothing to go under"
+            Expect.equal (codes (Outline.move false 0 m)) [| "Revenue"; "Units"; "Price"; "Growth"; "Cash" |] "units and what hangs below it go down together"
+            Expect.equal (codes (m |> Outline.move false 0 |> Outline.move true 1)) (codes tiny) "and back"
+            Expect.equal (codes (Outline.move true 0 tiny)) (codes tiny) "nothing above the first"
+    ]
+
 let engine =
     testList "Forecast engine" [
         testCase "a driver changes from a month on, a calc follows, a balance carries over" <| fun () ->
@@ -235,4 +261,4 @@ let checks =
             Expect.isTrue (found |> Array.exists (fun p -> p.Text.StartsWith "Check: assets") ) "and the check row says so"
     ]
 
-let suites = [ axis; formulas; engine; templates; checks ]
+let suites = [ outline; axis; formulas; engine; templates; checks ]

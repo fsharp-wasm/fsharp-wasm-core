@@ -1,5 +1,11 @@
 namespace FSharp.Wasm.Forecast
 
+/// The characters of a name in a formula, for the compiler of formulas and for the outline that renames rows.
+module internal Chars =
+    let isLetter (c: char) : bool = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c = '_'
+    let isDigit (c: char) : bool = c >= '0' && c <= '9'
+    let isIdent (c: char) : bool = isLetter c || isDigit c
+
 /// How a number is shown.
 type Display =
     | Money
