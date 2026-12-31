@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- 2026-12-31: `DocxWrite.revise`: a word put in the place of another is bold, italic, struck or code as the new text says, not as an earlier run was.
 - 2026-12-29: `System.Random` for programs compiled by fsharp-wasm (fsharp-wasm#67): a seed gives .NET's sequence (`Next`, `NextDouble`, `NextSingle`, `NextInt64`, `NextBytes`, `Random.Shared`); an unseeded one takes its seed from the host's
   `Math.random`, which only a module that makes one imports. The class cannot be derived from.
 - 2026-12-29: `FSharp.Wasm.Info`: pictures and names (`Kind.Image`, `Names`), templates (`Kind.Field`, `Template.fields` / `fill` / `names` / `unknown`, `Merge`). `PdfTemplate` is now this template set on pages; it renders as before, save that a value with a line end inside a code block of a template is a paragraph for each line.
