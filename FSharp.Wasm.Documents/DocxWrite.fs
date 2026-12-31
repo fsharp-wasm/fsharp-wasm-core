@@ -579,6 +579,9 @@ module DocxWrite =
 
     let private half (points: float) = string (int (points * 2.0))
 
+    let private hex (color: int) =
+        String [| for shift in [ 20; 16; 12; 8; 4; 0 ] -> "0123456789ABCDEF".[(color >>> shift) &&& 15] |]
+
     let private styles =
         let style (id: string) (name: string) (paragraph: XmlNode list) (text: XmlNode list) =
             el "w:style" [ "w:type", "paragraph"; "w:styleId", id ]
@@ -732,6 +735,20 @@ module DocxWrite =
                            else [ run [ mark "w:b" ] (content "w:t" (text.Substring(0, at))); run [] (content "w:t" ("\t" + text.Substring(at + 2))) ]) ]
         | Kind.List -> list parts names 0 node
         | Kind.Table -> [ table parts node; paragraph [] [] ]
+        // columns are the cells of one row, a box with an outline is a table of one cell; what follows a table is a paragraph
+        | Kind.Columns when not node.Kids.IsEmpty ->
+            let shares = [ for kid in node.Kids -> match Element.prop "width" kid with Num n when n > 0.0 -> n | _ -> 1.0 ]
+            [ grid shares [] [ for kid in node.Kids -> [], blocks parts names quoted kid ]; paragraph [] [] ]
+        | Kind.Box when Element.str "shape" node <> "none" ->
+            let color (name: string) = match Element.color name node with ValueSome c -> ValueSome(hex c) | ValueNone -> ValueNone
+            let fill = color "fill"
+            let stroke = match color "stroke" with ValueSome c -> ValueSome c | ValueNone -> (if fill.IsSome then ValueNone else ValueSome "BBBBBB")
+            let sides =
+                match stroke with
+                | ValueSome c -> [ for side in [ "top"; "left"; "bottom"; "right" ] -> el ("w:" + side) [ "w:val", "single"; "w:sz", "8"; "w:color", c ] [] ]
+                | ValueNone -> []
+            let shade = match fill with ValueSome c -> [ el "w:shd" [ "w:val", "clear"; "w:fill", c ] [] ] | ValueNone -> []
+            [ grid [ 1.0 ] sides [ shade, List.collect (blocks parts names quoted) node.Kids ]; paragraph [] [] ]
         | Kind.Rule when Element.str "set" node = "space" -> [ paragraph [] [] ]
         | Kind.Rule when Element.str "set" node = "sign" ->
             [ paragraph [ el "w:spacing" [ "w:before", "600"; "w:after", "0" ] []; el "w:ind" [ "w:right", "5400" ] []; lined "top" ] (runsOf parts false node.Kids) ]
@@ -756,6 +773,20 @@ module DocxWrite =
                       yield paragraph numbered (box @ runsOf parts false kid.Kids)
                   | _ -> yield! blocks parts names false kid
               if item.Kids.IsEmpty then yield paragraph numbered box ]
+
+    /// A table that lays out rather than tabulates: one row, its columns in these shares, with these borders around.  A cell ends with a paragraph.
+    and private grid (shares: float list) (borders: XmlNode list) (cells: (XmlNode list * XmlNode list) list) : XmlNode =
+        let total = List.sum shares
+        let cell (i: int) (properties: XmlNode list, content: XmlNode list) =
+            let closed =
+                match List.tryLast content with
+                | Some last when Xml.name last = "w:p" -> content
+                | _ -> content @ [ paragraph [] [] ]
+            el "w:tc" [] (el "w:tcPr" [] (el "w:tcW" [ "w:w", string (int (5000.0 * shares.[i] / total)); "w:type", "pct" ] [] :: properties) :: closed)
+        el "w:tbl" []
+            [ el "w:tblPr" [] [ el "w:tblW" [ "w:w", "5000"; "w:type", "pct" ] []; el "w:tblBorders" [] borders ]
+              el "w:tblGrid" [] [ for share in shares -> el "w:gridCol" [ "w:w", string (int (9026.0 * share / total)) ] [] ]
+              el "w:tr" [] (List.mapi cell cells) ]
 
     and private table (parts: Parts) (node: Element) : XmlNode =
         let columns = match node.Kids with head :: _ -> head.Kids.Length | [] -> 0
