@@ -330,10 +330,20 @@ module Forecast =
             fill g (driversOf m f.Scenario) r
             g
 
-    /// A driver given a value that holds from a month on.
+    /// A driver given a value that holds from a month on.  In a scenario other than the base the change is the scenario's own (its override, made from the row's numbers when it
+    /// had none), so the base stays.
     let setDriver (f: Forecast) (r: int) (month: int) (v: float) : Forecast =
         let row = f.Model.Rows.[r]
-        editRow f r { row with Series = Series.from month v row.Series }
+        if f.Scenario <= 0 || f.Scenario >= f.Model.Scenarios.Length then editRow f r { row with Series = Series.from month v row.Series }
+        else
+            let scenario = f.Model.Scenarios.[f.Scenario]
+            let same (c: string) = c.ToLowerInvariant() = row.Code.ToLowerInvariant()
+            let own = match scenario.Overrides |> Array.tryFind (fun (c, _) -> same c) with Some(_, s) -> s | None -> row.Series
+            let scenarios = Array.copy f.Model.Scenarios
+            scenarios.[f.Scenario] <- { scenario with Overrides = Array.append (scenario.Overrides |> Array.filter (fun (c, _) -> not (same c))) [| row.Code, Series.from month v own |] }
+            let g = { f with Model = { f.Model with Scenarios = scenarios } }
+            fill g (driversOf g.Model g.Scenario) r
+            g
 
     /// Rows added, removed or moved: a new book.
     let withRows (f: Forecast) (rows: Row[]) : Forecast = create { f.Model with Rows = rows } f.Scenario

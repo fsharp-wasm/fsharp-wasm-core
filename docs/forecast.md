@@ -29,7 +29,7 @@ The columns are the opening column, the months, the quarters and the years that 
 
 ## Scenarios
 
-A scenario changes drivers by code and nothing else; the first is the base.  `Forecast.useScenario` writes the drivers again and the engine calculates what depends on them.  **A forecast is one mutable book**: `useScenario`, `editRow` and `setDriver` change it and return it, so the value they were given must not be read again; what is kept to go back to is the `Model`.
+A scenario changes drivers by code and nothing else; the first is the base.  `Forecast.useScenario` writes the drivers again and the engine calculates what depends on them; `setDriver` in a scenario other than the base writes that scenario's override, so the base stays.  **A forecast is one mutable book**: `useScenario`, `editRow` and `setDriver` change it and return it, so the value they were given must not be read again; what is kept to go back to is the `Model`.
 
 ## Checks and templates
 

@@ -124,6 +124,15 @@ let engine =
             Expect.equal (at g "Revenue" (Layout.monthCol 3)) 1100.0 "from month 3"
             Expect.equal (at g "Revenue" (Layout.monthCol 6)) 2200.0 "and it stays"
             Expect.equal (Forecast.setDriver g (rowOf g "Price") 3 10.0 |> fun h -> at h "Revenue" (Layout.monthCol 3)) 1000.0 "put back"
+        testCase "a driver set in a scenario is the scenario's own: the base keeps its numbers, and the scenario shows the change" <| fun () ->
+            // Price is overridden by the scenario, Units is not
+            let g = Forecast.setDriver (Forecast.create tiny 1) 1 3 20.0
+            let g = Forecast.setDriver g (rowOf g "Units") 3 50.0
+            Expect.equal (at g "Revenue" (Layout.monthCol 2)) 1200.0 "before the change: the scenario's price"
+            Expect.equal (at g "Revenue" (Layout.monthCol 3)) 1000.0 "50 at 20"
+            let back = Forecast.useScenario g 0
+            Expect.equal (at back "Revenue" (Layout.monthCol 3)) 1000.0 "the base: 100 at 10"
+            Expect.equal (at back "Units" (Layout.monthCol 3)) 100.0 "the base units"
         testCase "editing a row by hand comes out the same as building the model again" <| fun () ->
             let f = Forecast.create tiny 0
             let r = rowOf f "Revenue"
