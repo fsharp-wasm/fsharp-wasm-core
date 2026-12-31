@@ -263,6 +263,16 @@ module Forecast =
             j <- j + 1
         kids.ToArray()
 
+    /// The actual of a row in a month of the model (the first is 1).
+    let private actualAt (m: Model) (row: Row) (month: int) : float option =
+        if m.Actuals.Length = 0 || row.Kind = Header || row.Kind = Total then None
+        else
+            let year, calendar = Calendar.at m.StartYear m.StartMonth month
+            let code = row.Code.ToLowerInvariant()
+            m.Actuals
+            |> Array.tryFind (fun a -> a.Year = year && a.Month = calendar && a.Code.ToLowerInvariant() = code)
+            |> Option.map (fun a -> a.Value)
+
     /// What the cell of a row in a column holds, as it would be typed.
     let private cellText (m: Model) (rows: Row[]) (l: Layout) (codes: Dictionary<string, int>) (r: int) (col: int) : string =
         let row = rows.[r]
@@ -281,7 +291,10 @@ module Forecast =
                 elif row.Opening <> "" then row.Opening
                 elif row.Kind = Driver then numberText (Series.at row.Series 1)
                 else ""
-            | Month -> if row.Kind = Driver then numberText (Series.at row.Series c.First) else compiled row.Formula
+            | Month ->
+                match actualAt m row c.First with
+                | Some v -> numberText v
+                | None -> if row.Kind = Driver then numberText (Series.at row.Series c.First) else compiled row.Formula
             | Quarter | Year ->
                 match row.Fold with
                 | Flow -> sum c.First c.Last r "SUM"
@@ -302,6 +315,11 @@ module Forecast =
         f
 
     let value (f: Forecast) (row: int) (col: int) : Value = f.Book.Get(col, row)
+
+    /// The actual that a cell shows; None for a planned cell, and for a quarter or a year.
+    let actual (f: Forecast) (row: int) (col: int) : float option =
+        let c = f.Layout.Cols.[col]
+        if c.Span = Month then actualAt f.Model f.Model.Rows.[row] c.First else None
 
     /// The number in a cell, 0 where there is none (a header, an empty cell, an error: ask `value` for those).
     let number (f: Forecast) (row: int) (col: int) : float =

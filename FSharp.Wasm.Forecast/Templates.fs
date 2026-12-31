@@ -119,7 +119,7 @@ module Templates =
                 [| { Name = "Base"; Overrides = [||] }
                    { Name = "Busy"; Overrides = [| ("Utilisation", Series.constant 0.80); ("HourlyRate", Series.constant 92.0) |] }
                    { Name = "Quiet"; Overrides = [| ("Utilisation", Series.constant 0.58); ("DSO", Series.constant 60.0) |] } |]
-        { Name = name; StartYear = startYear; StartMonth = 1; Months = months; Rows = rows; Scenarios = scenarios }
+        { Name = name; StartYear = startYear; StartMonth = 1; Months = months; Rows = rows; Scenarios = scenarios; Actuals = [||] }
 
     /// A company that sells what it buys: units, a price, a cost per unit, stock held for some days and bought to match.
     let products (name: string) (startYear: int) (months: int) : Model = build Products name startYear months

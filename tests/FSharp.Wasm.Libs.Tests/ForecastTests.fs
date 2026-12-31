@@ -15,7 +15,7 @@ let private col (f: Forecast) (key: string) : int = f.Layout.Cols |> Array.findI
 
 /// a tiny model whose numbers can be checked by hand
 let private tiny : Model =
-    { Name = "tiny"; StartYear = 2027; StartMonth = 1; Months = 6
+    { Name = "tiny"; StartYear = 2027; StartMonth = 1; Months = 6; Actuals = [||]
       Scenarios = [| { Name = "Base"; Overrides = [||] }; { Name = "Dear"; Overrides = [| ("Price", { Value = 12.0; Changes = [||] }) |] } |]
       Rows =
         [| Row.driver "Units" "Units" 0 Flow Count 100.0 |> Row.changes [| (4, 200.0) |]
@@ -103,6 +103,40 @@ let kept =
             Expect.isTrue (refused "{\"name\":\"x\"}") "another document"
             Expect.isTrue (refused ((ModelJson.encode tiny).Replace("\"calc\"", "\"magic\""))) "a kind nobody knows"
             Expect.isTrue (refused ((ModelJson.encode tiny).Replace("\"Price\"", "\"Units\""))) "a name twice"
+    ]
+
+let actuals =
+    testList "Forecast.Actuals" [
+        testCase "an actual stands in its month, and what follows reads it" <| fun () ->
+            let plan = Forecast.create (service ()) 0
+            let cash = plan.Codes.["cash"]
+            let march = Layout.monthCol 3
+            let m = { plan.Model with Actuals = [| { Code = "Cash"; Year = 2027; Month = 3; Value = 123456.0 } |] }
+            let f = Forecast.create m 0
+            Expect.equal (Forecast.number f cash march) 123456.0 "March is as it was"
+            Expect.equal (Forecast.number f cash (Layout.monthCol 2)) (Forecast.number plan cash (Layout.monthCol 2)) "February is the plan"
+            let moved = Forecast.number plan cash march
+            Expect.isTrue (abs (Forecast.number f cash (Layout.monthCol 4) - (Forecast.number plan cash (Layout.monthCol 4) + 123456.0 - moved)) < 0.01) "April goes on from March"
+            Expect.equal (Forecast.actual f cash march) (Some 123456.0) "marked"
+            Expect.isTrue (Forecast.actual f cash (Layout.quarterCol f.Layout 0)).IsNone "a quarter is no actual"
+            let v = (Actuals.against plan f).[0]
+            Expect.equal (v.Month, v.Actual) ("Mar 2027", 123456.0) "against the plan"
+        testCase "a CSV file is read by row and month; what is wrong is said, and then nothing is taken" <| fun () ->
+            let m = service ()
+            match Actuals.ofCsv m "row,month,value\nrent,2027-02,\"1,250\"\nTaxRate,2027-02,30%\n" with
+            | Ok a ->
+                Expect.equal a [| { Code = "Rent"; Year = 2027; Month = 2; Value = 1250.0 }; { Code = "TaxRate"; Year = 2027; Month = 2; Value = 0.3 } |] "read"
+                Expect.equal (Actuals.merge a [| { a.[0] with Value = 1.0 } |]).[0].Value 1.0 "the later one holds"
+            | Error why -> failwith why.[0]
+            match Actuals.ofCsv m "Nobody,2027-01,1\nRent,March,1\nRent,2031-01,1\nRent,2027-01,abc" with
+            | Error why -> Expect.equal why.Length 4 "a line each"
+            | Ok _ -> failwith "taken"
+        testCase "actuals follow a renamed row, leave with a removed one, and are kept" <| fun () ->
+            let m = { service () with Actuals = [| { Code = "Rent"; Year = 2027; Month = 1; Value = 5.0 } |] }
+            let at = m.Rows |> Array.findIndex (fun r -> r.Code = "Rent")
+            Expect.equal (ModelJson.decode (ModelJson.encode m)) (Ok m) "kept"
+            Expect.equal (Outline.rename at "Office" m).Actuals.[0].Code "Office" "renamed"
+            Expect.equal (Outline.remove at m).Actuals.Length 0 "removed"
     ]
 
 let outline =
@@ -277,4 +311,4 @@ let checks =
             Expect.isTrue (found |> Array.exists (fun p -> p.Text.StartsWith "Check: assets") ) "and the check row says so"
     ]
 
-let suites = [ kept; outline; axis; formulas; engine; templates; checks ]
+let suites = [ actuals; kept; outline; axis; formulas; engine; templates; checks ]
