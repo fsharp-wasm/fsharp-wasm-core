@@ -211,6 +211,15 @@ let private word =
                 Expect.isFalse (body.Contains "March</w:delText>") "what stayed is not marked"
                 Expect.equal (part changed "word/styles.xml") (part file "word/styles.xml") "every other part as it was"
 
+        testCase "a word in the place of another looks as the new text says, not as what stood before it" <| fun () ->
+            match DocxWrite.revise by (DocxWrite.write "Plan" (fun _ -> ValueNone) (read "The **plan** is final.")) (read "The draft is **open**.") with
+            | Error e -> failwith e
+            | Ok changed ->
+                let body = part changed "word/document.xml"
+                let inserted = body.Split("<w:ins ") |> Array.skip 1 |> Array.map (fun s -> s.Substring(0, s.IndexOf "</w:ins>"))
+                let bold (word: string) = inserted |> Array.filter (fun s -> s.Contains(">" + word)) |> Array.map (fun s -> s.Contains "<w:b")
+                Expect.equal (bold "draft", bold "open") ([| false |], [| true |]) (String.concat "\n" inserted)
+
         testCase "new text keeps its looks and links, and a paragraph added at the end is marked at the end before it" <| fun () ->
             match DocxWrite.revise by file (read (original + "\n\nThe **fallback** is [April](https://example.org/april).")) with
             | Error e -> failwith e
