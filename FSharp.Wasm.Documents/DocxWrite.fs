@@ -69,16 +69,33 @@ module DocxWrite =
            "spacing"; "w"; "kern"; "position"; "sz"; "szCs"; "highlight"; "u"; "effect"; "bdr"; "shd"; "fitText"; "vertAlign"; "rtl"; "cs"; "em"; "lang"; "eastAsianLayout"; "specVanish"; "oMath" |]
         |> Array.map ((+) "w:")
 
-    /// The properties of a run taken from the text beside it to `piece`: what tells the two apart is set or unset, everything else stays.
-    let private relook (properties: XmlNode list) (beside: Element voption) (piece: Element) : XmlNode list =
+    let private sorted (properties: XmlNode list) =
+        properties |> List.sortBy (fun p -> match Array.IndexOf(RunOrder, Xml.name p) with -1 -> RunOrder.Length | at -> at)
+
+    let private without (marks: XmlNode list) (properties: XmlNode list) =
+        properties |> List.filter (fun p -> marks |> List.forall (fun m -> Xml.name m <> Xml.name p))
+
+    /// Whether the properties of a run show a look: each of its marks is there and not switched off.
+    let private shows (marks: XmlNode list) (properties: XmlNode list) =
+        marks
+        |> List.forall (fun m ->
+            properties
+            |> List.exists (fun p ->
+                Xml.name p = Xml.name m && (match Xml.attribute "w:val" p with Some("0" | "false" | "none") -> false | _ -> true)))
+
+    /// `properties` with the marks of what `piece` is added.
+    let private dress (properties: XmlNode list) (piece: Element) : XmlNode list =
+        Looks |> List.fold (fun now (has, marks) -> if has piece then without marks now @ marks else now) properties |> sorted
+
+    /// The properties of the run that new text takes the place of, or follows: what the text is, is set, what it is not, is unset, everything else stays.
+    let private relook (properties: XmlNode list) (piece: Element) : XmlNode list =
         Looks
-        |> List.fold (fun (now: XmlNode list) (has, marks) ->
+        |> List.fold (fun now (has, marks) ->
             let wanted = has piece
-            if wanted = (match beside with ValueSome e -> has e | ValueNone -> false) then now
-            else
-                let others = now |> List.filter (fun p -> marks |> List.forall (fun m -> Xml.name m <> Xml.name p))
-                if wanted then others @ marks else others) properties
-        |> List.sortBy (fun p -> match Array.IndexOf(RunOrder, Xml.name p) with -1 -> RunOrder.Length | at -> at)
+            if wanted = shows marks now then now
+            elif wanted then without marks now @ marks
+            else without marks now) properties
+        |> sorted
 
     // ── The paragraphs of a document of elements ────────────────────────────────
 
@@ -226,7 +243,7 @@ module DocxWrite =
         let link (e: Element) = Element.str "link" e
         wanted.Pieces(change.From, upTo)
         |> List.collect (fun (text, piece) ->
-            let runs = [ track.Inserted(relook look beside piece, text) ]
+            let runs = [ track.Inserted(relook look piece, text) ]
             if wrappable && link piece <> (match beside with ValueSome e -> link e | ValueNone -> "") then linked relate (link piece) runs else runs)
 
     /// The runs of a paragraph with its changes tracked: each run is cut where a change begins or ends, and keeps its look.
@@ -252,11 +269,13 @@ module DocxWrite =
                     if gone.Count > 0 then
                         out.Add(track.Mark("w:del", [ run properties (List.ofSeq gone) ]))
                         gone.Clear()
+                let start = at
+                // what replaces takes the look of what it replaces; what is put in between two runs, that of the one it follows
                 let insert (change: Change) =
                     if change.Length > 0 then
                         flushKept ()
                         flushGone ()
-                        out.AddRange(added change (if properties.IsEmpty then look else properties) wrappable)
+                        out.AddRange(added change (if change.Removed = 0 && change.At = start && start > 0 then look else properties) wrappable)
                 for child in children do
                     let text = unit child
                     if Xml.name child = "w:rPr" then ()
@@ -288,7 +307,7 @@ module DocxWrite =
                         at <- at + text.Length
                 flushKept ()
                 flushGone ()
-                if not properties.IsEmpty then look <- properties
+                if at > start then look <- properties
                 List.ofSeq out
             | XmlNode.Element(name, attributes, children) when holds name ->
                 let wrappable = wrappable && (name = "w:smartTag" || name = "w:sdt" || name = "w:sdtContent")
@@ -426,7 +445,7 @@ module DocxWrite =
         let runs =
             p.Shown
             |> List.collect (fun (text, piece) ->
-                if text = "" then [] else linked relate (Element.str "link" piece) [ track.Inserted(relook [] ValueNone piece, text) ])
+                if text = "" then [] else linked relate (Element.str "link" piece) [ track.Inserted(dress [] piece, text) ])
         el "w:p" [] (el "w:pPr" [] properties :: runs)
 
     /// Walk the body: paragraphs in the order of the file, those of tables and content controls among them.  What is new stands in the body itself, after the whole of a table it follows.
@@ -560,6 +579,9 @@ module DocxWrite =
 
     let private half (points: float) = string (int (points * 2.0))
 
+    let private hex (color: int) =
+        String [| for shift in [ 20; 16; 12; 8; 4; 0 ] -> "0123456789ABCDEF".[(color >>> shift) &&& 15] |]
+
     let private styles =
         let style (id: string) (name: string) (paragraph: XmlNode list) (text: XmlNode list) =
             el "w:style" [ "w:type", "paragraph"; "w:styleId", id ]
@@ -658,7 +680,7 @@ module DocxWrite =
     let private runsOf (parts: Parts) (bold: bool) (kids: Element list) : XmlNode list =
         kids
         |> List.collect (fun e ->
-            let properties = relook (if bold then [ mark "w:b" ] else []) ValueNone e
+            let properties = dress (if bold then [ mark "w:b" ] else []) e
             let made =
                 match e.Kind with
                 | Kind.Break -> [ run properties [ (if Element.flag "hard" e then mark "w:br" else textNode "w:t" " ") ] ]
@@ -713,6 +735,20 @@ module DocxWrite =
                            else [ run [ mark "w:b" ] (content "w:t" (text.Substring(0, at))); run [] (content "w:t" ("\t" + text.Substring(at + 2))) ]) ]
         | Kind.List -> list parts names 0 node
         | Kind.Table -> [ table parts node; paragraph [] [] ]
+        // columns are the cells of one row, a box with an outline is a table of one cell; what follows a table is a paragraph
+        | Kind.Columns when not node.Kids.IsEmpty ->
+            let shares = [ for kid in node.Kids -> match Element.prop "width" kid with Num n when n > 0.0 -> n | _ -> 1.0 ]
+            [ grid shares [] [ for kid in node.Kids -> [], blocks parts names quoted kid ]; paragraph [] [] ]
+        | Kind.Box when Element.str "shape" node <> "none" ->
+            let color (name: string) = match Element.color name node with ValueSome c -> ValueSome(hex c) | ValueNone -> ValueNone
+            let fill = color "fill"
+            let stroke = match color "stroke" with ValueSome c -> ValueSome c | ValueNone -> (if fill.IsSome then ValueNone else ValueSome "BBBBBB")
+            let sides =
+                match stroke with
+                | ValueSome c -> [ for side in [ "top"; "left"; "bottom"; "right" ] -> el ("w:" + side) [ "w:val", "single"; "w:sz", "8"; "w:color", c ] [] ]
+                | ValueNone -> []
+            let shade = match fill with ValueSome c -> [ el "w:shd" [ "w:val", "clear"; "w:fill", c ] [] ] | ValueNone -> []
+            [ grid [ 1.0 ] sides [ shade, List.collect (blocks parts names quoted) node.Kids ]; paragraph [] [] ]
         | Kind.Rule when Element.str "set" node = "space" -> [ paragraph [] [] ]
         | Kind.Rule when Element.str "set" node = "sign" ->
             [ paragraph [ el "w:spacing" [ "w:before", "600"; "w:after", "0" ] []; el "w:ind" [ "w:right", "5400" ] []; lined "top" ] (runsOf parts false node.Kids) ]
@@ -737,6 +773,20 @@ module DocxWrite =
                       yield paragraph numbered (box @ runsOf parts false kid.Kids)
                   | _ -> yield! blocks parts names false kid
               if item.Kids.IsEmpty then yield paragraph numbered box ]
+
+    /// A table that lays out rather than tabulates: one row, its columns in these shares, with these borders around.  A cell ends with a paragraph.
+    and private grid (shares: float list) (borders: XmlNode list) (cells: (XmlNode list * XmlNode list) list) : XmlNode =
+        let total = List.sum shares
+        let cell (i: int) (properties: XmlNode list, content: XmlNode list) =
+            let closed =
+                match List.tryLast content with
+                | Some last when Xml.name last = "w:p" -> content
+                | _ -> content @ [ paragraph [] [] ]
+            el "w:tc" [] (el "w:tcPr" [] (el "w:tcW" [ "w:w", string (int (5000.0 * shares.[i] / total)); "w:type", "pct" ] [] :: properties) :: closed)
+        el "w:tbl" []
+            [ el "w:tblPr" [] [ el "w:tblW" [ "w:w", "5000"; "w:type", "pct" ] []; el "w:tblBorders" [] borders ]
+              el "w:tblGrid" [] [ for share in shares -> el "w:gridCol" [ "w:w", string (int (9026.0 * share / total)) ] [] ]
+              el "w:tr" [] (List.mapi cell cells) ]
 
     and private table (parts: Parts) (node: Element) : XmlNode =
         let columns = match node.Kids with head :: _ -> head.Kids.Length | [] -> 0

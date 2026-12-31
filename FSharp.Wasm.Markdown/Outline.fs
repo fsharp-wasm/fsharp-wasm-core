@@ -8,7 +8,8 @@ let rec headings (nodes: Node list) : Heading list =
     |> List.collect (fun n ->
         match n.Block with
         | Heading(level, text) -> [ { Level = level; Title = Inline.plain text; Line = n.First } ]
-        | Quote children -> headings children
+        | Quote children
+        | Div(_, children) -> headings children
         | List(_, items) -> items |> List.collect (fun i -> headings i.Children)
         | _ -> [])
 

@@ -189,6 +189,37 @@ let private splitLabel (runs: Piece list) : Piece list * Piece list =
                 List.rev ({ piece with Text = piece.Text.Substring(0, at) } :: before), value :: after
     split [] runs
 
+/// The outline of a box in `r`: a rectangle, one with rounded corners, an ellipse or a diamond.
+let private outline (shape: string) (r: Rect) : Segment[] =
+    let at (x: float) (y: float) = { X = r.X + r.W * x; Y = r.Y + r.H * y }
+    match shape with
+    | "ellipse" ->
+        // a quarter of it as one cubic: how far its handles stand, in halves of a side
+        let k = 0.5 * 0.5523
+        [| MoveTo(at 1.0 0.5)
+           CurveTo(at 1.0 (0.5 + k), at (0.5 + k) 1.0, at 0.5 1.0)
+           CurveTo(at (0.5 - k) 1.0, at 0.0 (0.5 + k), at 0.0 0.5)
+           CurveTo(at 0.0 (0.5 - k), at (0.5 - k) 0.0, at 0.5 0.0)
+           CurveTo(at (0.5 + k) 0.0, at 1.0 (0.5 - k), at 1.0 0.5)
+           Close |]
+    | "diamond" -> [| MoveTo(at 0.5 0.0); LineTo(at 1.0 0.5); LineTo(at 0.5 1.0); LineTo(at 0.0 0.5); Close |]
+    | "round" ->
+        let c = min 8.0 (min r.W r.H * 0.5)
+        let k = c * 0.4477
+        let x0, y0, x1, y1 = r.X, r.Y, r.X + r.W, r.Y + r.H
+        let p (x: float) (y: float) = { X = x; Y = y }
+        [| MoveTo(p (x0 + c) y0)
+           LineTo(p (x1 - c) y0)
+           CurveTo(p (x1 - k) y0, p x1 (y0 + k), p x1 (y0 + c))
+           LineTo(p x1 (y1 - c))
+           CurveTo(p x1 (y1 - k), p (x1 - k) y1, p (x1 - c) y1)
+           LineTo(p (x0 + c) y1)
+           CurveTo(p (x0 + k) y1, p x0 (y1 - k), p x0 (y1 - c))
+           LineTo(p x0 (y0 + c))
+           CurveTo(p x0 (y0 + k), p (x0 + k) y0, p (x0 + c) y0)
+           Close |]
+    | _ -> [| MoveTo(at 0.0 0.0); LineTo(at 1.0 0.0); LineTo(at 1.0 1.0); LineTo(at 0.0 1.0); Close |]
+
 /// The state of setting one block.
 type private Setter(host: Host, size: float) =
     let boxes = ResizeArray<Box>()
@@ -442,6 +473,61 @@ type private Setter(host: Host, size: float) =
             top <- this.Block(child at i, node, source, x, top, w, ink, (i = 0)))
         top
 
+    /// Columns side by side, each in its share of the row; one under the other where they would be too narrow to read.  A row of columns is not cut.
+    member private this.Columns(at: Path, kids: Element list, source, x: float, y: float, w: float, ink: Ink) : float =
+        let space = size * 1.2
+        let parts = kids |> List.map (fun k -> match Element.prop "width" k with Num n when n > 0.0 -> n | _ -> 1.0)
+        let free = w - space * float (kids.Length - 1)
+        let widths = parts |> List.map (fun p -> free * p / List.sum parts)
+        if kids.IsEmpty then y
+        elif List.min widths < size * 9.0 then this.Blocks(at, kids, source, x, y, w, ink)
+        else
+            let outer = cutting
+            cutting <- false
+            let _, bottom =
+                List.zip kids widths
+                |> List.indexed
+                |> List.fold (fun (left: float, lowest: float) (i, (kid, width)) ->
+                    // words of one column do not go on with those of the one before
+                    last <- -1
+                    left + width + space, max lowest (this.Block(child at i, kid, source, left, y, width, ink, true))) (x, y)
+            last <- -1
+            cutting <- outer
+            cut bottom
+            bottom
+
+    /// Blocks in an outline.  What is within a shape that is not a rectangle stands in its middle, centred; a box with an outline is not cut.
+    member private this.Boxed(at: Path, node: Element, source, x: float, y: float, w: float, ink: Ink) : float =
+        let shape = Element.str "shape" node
+        // the share of the width and the height of an outline that a rectangle within it has
+        let within = match shape with "ellipse" -> Math.Sqrt 0.5 | "diamond" -> 0.5 | _ -> 1.0
+        let framed = shape <> "none"
+        let pad = Element.size "pad" (if framed then size else 0.0) node
+        let wide = max size (w * within - 2.0 * pad)
+        let frame = boxes.Count
+        if framed then boxes.Add(Shape([||], { Fill = ValueNone; Stroke = ValueNone; Width = 0.0 }))
+        let from = boxes.Count
+        let outer = cutting
+        if framed then cutting <- false
+        last <- -1
+        let left = x + (w - wide) * 0.5
+        let content = this.Blocks(at, node.Kids, source, left, y + pad, wide, ink) - (y + pad)
+        if within < 1.0 then this.Align(from, "middle", left, wide)
+        let high = max (Element.size "height" 0.0 node) (content / within + 2.0 * pad)
+        if framed then
+            let down = (high - content) * 0.5 - pad
+            for i in from .. boxes.Count - 1 do boxes.[i] <- move 0.0 down boxes.[i]
+            let fill = Element.color "fill" node |> ValueOption.map Ink.Rgb
+            let stroke =
+                match Element.color "stroke" node with
+                | ValueSome c -> ValueSome(Ink.Rgb c)
+                | ValueNone -> if fill.IsSome then ValueNone else ValueSome Ink.Line
+            boxes.[frame] <- Shape(outline shape { X = x; Y = y; W = w; H = high }, { Fill = fill; Stroke = stroke; Width = Element.size "line" 1.0 node })
+        last <- -1
+        cutting <- outer
+        cut (y + high)
+        y + high
+
     /// An object that is a block of its own, a chart: drawn where the host can, otherwise left as an object of the size the host says, or of a chart's shape.
     member private _.Drawn(at: Path, node: Element, x: float, y: float, w: float) : float =
         let struct (pw, ph) = sizeOf node w |> ValueOption.defaultValue (struct (w, min (w * 0.5625) (size * 22.0)))
@@ -500,6 +586,8 @@ type private Setter(host: Host, size: float) =
                 top <- if item.Kids.IsEmpty then top + lh else this.Blocks(child at i, item.Kids, source, x + 28.0, top, w - 28.0, ink))
             top
         | Kind.Table -> this.Table(at, node.Kids, x, y, w, ink)
+        | Kind.Columns -> this.Columns(at, node.Kids, source, x, y, w, ink)
+        | Kind.Box -> this.Boxed(at, node, source, x, y, w, ink)
         | Kind.Chart -> this.Drawn(at, node, x, y, w)
         | Kind.Frame ->
             let number (name: string) (fallback: float) = match Element.prop name node with Num n -> n | _ -> fallback

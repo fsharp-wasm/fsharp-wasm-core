@@ -72,6 +72,7 @@ the text it is.
 | `chart` | `of`, with `series`, `axis` and `note` children (below) | XLSX, PPTX, authors | with the plots session |
 | `embed` | `type` (the application's), `src` | any | when a consumer asks |
 | `page`, `frame` | `x`, `y`, `w`, `h`, `rotate` for what is placed, not flowed | PPTX, designers | widget editor |
+| `columns`, `box` | `width` of a column (its share); `shape` (`rect`, `round`, `ellipse`, `diamond`, `none`), `fill`, `stroke`, `line`, `pad`, `height` | Markdown (`:::`), authors | plan editor |
 
 `name` is only ever what a reference points at; what a `field` asks for is its `key`, so that `{{school}}` can stand twice.
 
@@ -129,6 +130,27 @@ Flow.pages : Setting -> Host -> Element -> Page[]                             //
 
 Curves (`Shape`) and a drawing handed in for an object (`Draw`) are built for the chart (step 5): `PdfWrite.renderDrawn` puts it on paper, lowering a chart's `Scene` into boxes is the graphics' part.
 A `page` is a sheet of its own whose `frame`s stand at their `x`, `y`, `w`, `h`; turning a frame (`rotate`) is not built.
+
+### Columns and boxes
+
+`columns` sets its kids side by side, `box` puts blocks in an outline, and each holds the other; rows are the flow itself, and a `box` with `shape=none` groups several of them into one column.  In
+Markdown they are the fenced divs of Pandoc, closed by `:::` (more colons may be written, they do not have to match):
+
+```
+::: columns
+::: box round fill=#eef2ff
+**Teacher**
+:::
+::: box ellipse width=2
+Signs
+:::
+:::
+```
+
+A name of its own (`::: aside`) is a group without an outline that keeps its name, so that no div is lost on the way back.  Every output has its own means and they all read the same tree: `Flow`
+(PDF, screen) gives shapes as paths and puts the text of an ellipse or a diamond in the rectangle inside it, centred; columns narrower than nine times the size of the text stand one under the other, and a
+row of columns or a framed box is not cut at the foot of a page.  `DocxWrite.write`
+makes them tables: Word has no flowing ellipse, so a shaped box is a framed cell there.  `DocxWrite.revise` changes their text in place, as that of any table.
 
 It lives in core (`FSharp.Wasm.Info.Flow`), because an application that only hands out a PDF must not need graphics.  `DocumentView` draws the boxes as a `Scene` (SVG follows from `Scene.Svg`) and an
 `Object` live, by its kind; `PdfWrite` writes boxes, so for paper graphics hands in `Draw`, lowering a `Scene` as `Svg` does (gradients flattened to one colour at first).  That is how a chart reaches a

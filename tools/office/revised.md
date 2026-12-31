@@ -28,3 +28,12 @@ Numbers are estimates, the *travel* ones ~~firm~~ rough.
 The schedule is tight.
 
 A second paragraph names the fallback: **April**, as [agreed](https://example.org/april).
+
+::: columns
+::: box none
+Left side stays.
+:::
+::: box round fill=#eef2ff
+The **plan** is final.
+:::
+:::

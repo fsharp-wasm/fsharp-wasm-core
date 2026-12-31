@@ -30,6 +30,8 @@ type Block =
     | Rule
     /// the `---` block at the top of a file, as it is
     | FrontMatter of lines: string list
+    /// Blocks set apart by `::: info` and `:::` (the fenced divs of Pandoc): columns, a box.
+    | Div of info: string * Node list
 
 /// A block and the source lines (from 0, both inclusive) it was made from.
 and Node = { Block: Block; First: int; Last: int }

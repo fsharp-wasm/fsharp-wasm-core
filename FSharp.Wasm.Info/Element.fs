@@ -70,6 +70,13 @@ module Kind =
     /// What is placed, not flowed: `x`, `y`, `w`, `h` from where it stands.
     [<Literal>]
     let Frame = "frame"
+    /// Its kids stand side by side, each a column; `width` of a kid is its share of the row.  Where the columns would be too narrow they stand one under the other.
+    [<Literal>]
+    let Columns = "columns"
+    /// Blocks that belong together, in an outline of their own: `shape` is a rectangle, "round", "ellipse", "diamond" or "none" (no outline: only a group, as the rows of a column); `fill`,
+    /// `stroke` (colours as `#rgb` or `#rrggbb`), `line` (its width), `pad`, `height`.  Boxes hold anything, columns and boxes among it.
+    [<Literal>]
+    let Box = "box"
 
 module Element =
 
@@ -92,6 +99,20 @@ module Element =
 
     let str (name: string) (e: Element) : string = Atom.toText (prop name e)
     let flag (name: string) (e: Element) : bool = prop name e = Bool true
+    /// A number of a property that is none below zero, `fallback` otherwise.
+    let size (name: string) (fallback: float) (e: Element) : float = match prop name e with Num n when n >= 0.0 -> n | _ -> fallback
+    /// `#rgb` or `#rrggbb` of a property as 0xRRGGBB; none for anything else.
+    let color (name: string) (e: Element) : int voption =
+        let s = str name e
+        let digit (c: char) =
+            if c >= '0' && c <= '9' then int c - int '0'
+            elif c >= 'a' && c <= 'f' then int c - int 'a' + 10
+            elif c >= 'A' && c <= 'F' then int c - int 'A' + 10
+            else -1
+        if (s.Length <> 4 && s.Length <> 7) || s.[0] <> '#' || s.Substring(1) |> Seq.exists (fun c -> digit c < 0) then ValueNone
+        else
+            let digits = if s.Length = 4 then [| for i in 1 .. 3 do yield! [ digit s.[i]; digit s.[i] ] |] else [| for i in 1 .. 6 -> digit s.[i] |]
+            ValueSome(digits |> Array.fold (fun n d -> n * 16 + d) 0)
     let int (name: string) (fallback: int) (e: Element) : int = match prop name e with Num n -> int n | _ -> fallback
 
     /// The same content: kinds, properties and children, wherever they were read.

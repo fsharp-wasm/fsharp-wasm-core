@@ -119,11 +119,41 @@ let private delimiter (l: Line) : Align list option =
                     | false, true -> End
                     | _ -> Start))
 
+/// The words after three colons or more: `::: name words` opens a div, `:::` alone closes one.
+let private divMark (s: string) : string voption =
+    if s.StartsWith ":::" then ValueSome(s.TrimStart(':').Trim()) else ValueNone
+
+/// The line that closes the div opened at `start`, and its words; none for a line that opens nothing.  Divs within it count, what stands in a code fence does not.
+let private div (lines: Line[]) (start: int) : (string * int) voption =
+    match divMark (trimmed lines.[start]).Text with
+    | ValueSome info when info <> "" ->
+        let mutable depth = 1
+        let mutable code : (char * int) voption = ValueNone
+        let mutable found = ValueNone
+        let mutable i = start + 1
+        while found.IsNone && i < lines.Length do
+            let t = (trimmed lines.[i]).Text
+            match code with
+            | ValueSome(c, len) -> if closes c len t then code <- ValueNone
+            | ValueNone ->
+                match fence t with
+                | Some(c, len, _) -> code <- ValueSome(c, len)
+                | None ->
+                    match divMark t with
+                    | ValueSome "" when indentOf lines.[i].Text < 4 ->
+                        depth <- depth - 1
+                        if depth = 0 then found <- ValueSome(info, i)
+                    | ValueSome words when words <> "" && indentOf lines.[i].Text < 4 -> depth <- depth + 1
+                    | _ -> ()
+            i <- i + 1
+        found
+    | _ -> ValueNone
+
 /// Whether a line starts a block of its own, so that it ends the paragraph before it.
 let private interrupts (l: Line) =
     let t = (trimmed l).Text
     indentOf l.Text < 4
-    && ((heading t).IsSome || (fence t).IsSome || rule t || t.StartsWith ">"
+    && ((heading t).IsSome || (fence t).IsSome || rule t || t.StartsWith ">" || (match divMark t with ValueSome words -> words <> "" | ValueNone -> false)
         || (match marker t with
             // an empty item and a list that does not start at 1 do not interrupt a paragraph
             | Some(w, number) -> w < t.Length && (number = None || number = Some 1)
@@ -170,6 +200,10 @@ let rec private blocks (lines: Line[]) : Node list =
                     if rule t.Text then
                         add Rule i i
                         i <- i + 1
+                    elif (div lines i).IsSome then
+                        let struct (info, stop) = (let info, stop = (div lines i).Value in struct (info, stop))
+                        add (Div(info, blocks (Array.sub lines (i + 1) (stop - i - 1)))) i stop
+                        i <- stop + 1
                     elif t.Text.StartsWith ">" then
                         let a = i
                         let inner = ResizeArray<Line>()

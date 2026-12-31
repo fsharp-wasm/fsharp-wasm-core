@@ -26,6 +26,7 @@ and private block (n: Node) =
     | Paragraph t -> "p@" + span + " " + text t
     | Code(lang, lines, _) -> "code:" + lang + "@" + span + " " + String.concat "/" lines
     | Quote c -> "quote@" + span + " (" + show c + ")"
+    | Div(info, c) -> "div:" + info + "@" + span + " (" + show c + ")"
     | List(start, items) ->
         (match start with Some s -> "ol" + string s | None -> "ul") + "@" + span + " "
         + (items
