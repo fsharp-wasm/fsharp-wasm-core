@@ -89,6 +89,22 @@ let formulas =
 
 let private codes (m: Model) = m.Rows |> Array.map (fun r -> r.Code)
 
+let kept =
+    testList "Forecast.ModelJson" [
+        testCase "a model comes back as it was: both templates, and changes by month" <| fun () ->
+            let changed = (Forecast.setDriver (Forecast.create (products ()) 1) 2 5 0.04).Model
+            for m in [ products (); service (); tiny; changed ] do
+                match ModelJson.decode (ModelJson.encode m) with
+                | Ok back -> Expect.equal back m m.Name
+                | Error why -> failwith why
+        testCase "what is no forecast, or a broken one, is refused with the reason" <| fun () ->
+            let refused (text: string) = match ModelJson.decode text with Ok _ -> false | Error why -> why <> ""
+            Expect.isTrue (refused "") "nothing"
+            Expect.isTrue (refused "{\"name\":\"x\"}") "another document"
+            Expect.isTrue (refused ((ModelJson.encode tiny).Replace("\"calc\"", "\"magic\""))) "a kind nobody knows"
+            Expect.isTrue (refused ((ModelJson.encode tiny).Replace("\"Price\"", "\"Units\""))) "a name twice"
+    ]
+
 let outline =
     testList "Forecast.Outline" [
         testCase "names are mapped where they are names: not in a function, a text or a number" <| fun () ->
@@ -261,4 +277,4 @@ let checks =
             Expect.isTrue (found |> Array.exists (fun p -> p.Text.StartsWith "Check: assets") ) "and the check row says so"
     ]
 
-let suites = [ outline; axis; formulas; engine; templates; checks ]
+let suites = [ kept; outline; axis; formulas; engine; templates; checks ]

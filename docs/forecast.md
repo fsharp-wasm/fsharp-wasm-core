@@ -41,3 +41,5 @@ The first consumer is the forecast of `fsharp-wasm-accounting`.  A second one (t
 
 `Outline` changes the rows of a model and gives a new one: `insert`, `remove`, `indent`, `move` (a row with what hangs below it), `rename` (the name in every formula, opening and scenario that
 reads it), `readers` (what stands in the way of removing a row) and `freeCode`. Whether the result calculates is asked of a forecast of it.
+
+`ModelJson.encode` and `decode` are what a forecast is kept as; a text that is not a sound model is refused with the reason.

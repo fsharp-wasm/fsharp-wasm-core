@@ -22,6 +22,7 @@
     <Compile Include="Model.fs" />
     <Compile Include="Outline.fs" />
     <Compile Include="Engine.fs" />
+    <Compile Include="ModelJson.fs" />
     <Compile Include="Templates.fs" />
   </ItemGroup>
 </Project>
