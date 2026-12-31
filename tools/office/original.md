@@ -29,3 +29,12 @@ This line before the table goes.
 ## Risks
 
 The schedule is tight.
+
+::: columns
+::: box none
+Left side stays.
+:::
+::: box round fill=#eef2ff
+The **draft** is open.
+:::
+:::

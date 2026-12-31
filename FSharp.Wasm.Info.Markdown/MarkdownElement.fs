@@ -46,6 +46,39 @@ let private alignment (a: Align) =
     | Align.Middle -> Text "middle"
     | Align.End -> Text "end"
 
+/// What a box says of itself, in the order it is written.
+let private BoxWords = [ "fill"; "stroke"; "line"; "pad"; "width"; "height" ]
+
+let private number (s: string) =
+    s <> "" && s <> "." && s |> Seq.forall (fun c -> Char.IsDigit c || c = '.') && (s |> Seq.filter ((=) '.') |> Seq.length) <= 1
+
+/// `::: columns`, `::: box ellipse fill=#eef width=2`; a name of its own is a group without an outline that keeps it.
+let private divided (info: string) (kids: Element list) : Element =
+    let prop (word: string) =
+        match word.IndexOf '=' with
+        | -1 -> "shape", Text word
+        | at ->
+            let value = word.Substring(at + 1)
+            word.Substring(0, at), (if number value then Num(float value) else Text value)
+    let kind (name: string) (words: string list) (own: (string * Atom) list) =
+        let props = own @ List.map prop words |> List.distinctBy fst
+        Element.node (if name = "columns" then Kind.Columns else Kind.Box) props kids
+    match info.Split([| ' ' |], StringSplitOptions.RemoveEmptyEntries) |> List.ofArray with
+    | ("columns" | "box" as name) :: words -> kind name words []
+    | name :: words -> kind name words [ "class", Text name; "shape", Text "none" ]
+    | [] -> Element.node Kind.Box [ "shape", Text "none" ] kids
+
+/// The first line of a div as it is written for an element.
+let private divWords (e: Element) : string =
+    let named = Element.str "class" e
+    let shape = Element.str "shape" e
+    let first = if e.Kind = Kind.Columns then "columns" elif named <> "" then named else "box"
+    [ yield first
+      if shape <> "" && not (named <> "" && shape = "none") then yield shape
+      for key in BoxWords do
+          if Element.prop key e <> Nil then yield key + "=" + Element.str key e ]
+    |> String.concat " "
+
 let rec private block (n: Node) : Element =
     let element =
         match n.Block with
@@ -66,6 +99,7 @@ let rec private block (n: Node) : Element =
             Element.node Kind.Table [] (List.map row (header :: rows))
         | Rule -> Element.leaf Kind.Rule []
         | FrontMatter lines -> Element.node Kind.FrontMatter [] (verbatim lines (n.First + 1))
+        | Div(info, nodes) -> divided info (List.map block nodes)
     Element.over n.First n.Last element
 
 /// The elements of a parsed document.
@@ -207,6 +241,8 @@ let rec private blockText (marker: string) (e: Element) : string =
                 | _ -> "---"
             String.concat "\n" (row header :: ("| " + String.concat " | " (List.map rule header.Kids) + " |") :: List.map row rows)
     | Kind.Rule -> "***"
+    | Kind.Columns
+    | Kind.Box -> "::: " + divWords e + "\n" + blocks e.Kids + "\n:::"
     | Kind.FrontMatter -> "---\n" + Element.plainText e + "\n---"
     | Kind.Doc -> blocks e.Kids
     | _ -> guarded (line false [ e ])

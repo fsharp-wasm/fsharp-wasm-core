@@ -189,6 +189,34 @@ let private flow =
             Element.leaf Kind.Series [ "x", Text "#data!A2:A13"; "y", Text "#gone!B2:B13"; "totals", Text "#lost!C2:C13"; "labels", Text "#yes"; "color", Text "#ff0000" ] ]
     let document (kids: Element list) = Element.node Kind.Doc [] kids
     testList "Info.Flow" [
+        testCase "a div of Markdown is columns or a box, and is written back as it was" <| fun () ->
+            let source = "::: columns\n::: box round fill=#eef width=2\nLeft\n:::\n\n::: aside\nRight\n:::\n:::"
+            let made = MarkdownElement.read source
+            let columns = made.Kids.Head
+            Expect.equal (columns.Kind, columns.Kids |> List.map (fun k -> k.Kind)) (Kind.Columns, [ Kind.Box; Kind.Box ]) "nested"
+            Expect.equal (Element.str "shape" columns.Kids.Head, Element.color "fill" columns.Kids.Head, Element.size "width" 1.0 columns.Kids.Head) ("round", ValueSome 0xEEEEFF, 2.0) "what it says"
+            Expect.equal (MarkdownElement.write made) source "as it was"
+            for plain in [ "::: box\nnever closed"; ":::\nalone"; "```\n::: box\n```" ] do
+                Expect.isFalse ((MarkdownElement.read plain).Kids |> List.exists (fun k -> k.Kind = Kind.Box)) ("no box: " + plain)
+            Expect.equal (MarkdownElement.read "::: box\n```\n:::\n```\n:::").Kids.Head.Kids.Head.Kind Kind.Code "a fence hides what would close"
+
+        testCase "columns stand side by side and one under the other where narrow; a box holds its text within its shape" <| fun () ->
+            let wide = { setting with Width = 440.0 }
+            let runs (setting: Flow.Setting) (source: string) =
+                (Flow.pages setting host (MarkdownElement.read source)).[0].Boxes |> Array.choose (function Flow.Box.Run r -> Some(r.Text, r.X, r.Y) | _ -> None)
+            let two = "::: columns\n::: box none\nLeft\n:::\n::: box none width=3\nRight\n:::\n:::"
+            // 400 wide, 12 between: a quarter and three quarters of 388
+            Expect.equal (runs wide two) [| "Left", 20.0, 20.0; "Right", 129.0, 20.0 |] "beside"
+            Expect.equal (runs setting two |> Array.map (fun (_, x, _) -> x)) [| 20.0; 20.0 |] "too narrow: under"
+            let shaped = (Flow.pages wide host (MarkdownElement.read "::: box ellipse fill=#ff0000\nhi\n:::")).[0].Boxes
+            match shaped with
+            | [| Flow.Shape(outline, paint); Flow.Box.Run r |] ->
+                Expect.equal (paint.Fill, paint.Stroke) (ValueSome(Flow.Ink.Rgb 0xFF0000), ValueNone) "filled"
+                let struct (top, bottom) = Flow.bounds shaped.[0]
+                Expect.equal (top, int (r.Y + r.H * 0.5 + 0.5)) (20.0, int ((top + bottom) * 0.5 + 0.5)) "the text in its middle"
+                Expect.equal (outline.Length, int (r.X + 5.0)) (6, 220) "an ellipse, the text centred"
+            | other -> failwithf "%d boxes" other.Length
+
         testCase "a reference names what it points at and a part of it; only what points can be broken" <| fun () ->
             Expect.equal (Names.reference "#data!A2:A13") (ValueSome("data", "A2:A13")) "name and part"
             Expect.equal (Names.reference "data") ValueNone "not a reference"

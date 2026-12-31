@@ -7,6 +7,8 @@ All notable changes to this project are documented here.
 ### Added
 - 2026-12-31: `FSharp.Wasm.Forecast`: a driver model of a company over time (docs/forecast.md). Rows with names and formulas that read each other by name (`Units * Price`, `Cash[-1]`), months that fold into quarters and years by what a row is (flow, balance, rate, result), scenarios that change drivers, checks (the balance sheet balances), and the templates `Templates.service` and `Templates.products` with the three statements. Under .NET and as WebAssembly GC.
 - 2026-12-31: `DocxWrite.revise`: a word put in the place of another is bold, italic, struck or code as the new text says, not as an earlier run was.
+- 2026-12-31: element kinds `columns` and `box` (shapes `rect`, `round`, `ellipse`, `diamond`, `none`; `fill`, `stroke`, `line`, `pad`, `height`; boxes within columns within boxes), written in Markdown
+  as `::: columns` / `::: box ellipse fill=#eee` … `:::` (`Block.Div`; a matcher over `Block` has one case more). `Flow` sets them for screen and PDF, `DocxWrite.write` makes tables of them.
 - 2026-12-29: `System.Random` for programs compiled by fsharp-wasm (fsharp-wasm#67): a seed gives .NET's sequence (`Next`, `NextDouble`, `NextSingle`, `NextInt64`, `NextBytes`, `Random.Shared`); an unseeded one takes its seed from the host's
   `Math.random`, which only a module that makes one imports. The class cannot be derived from.
 - 2026-12-29: `FSharp.Wasm.Info`: pictures and names (`Kind.Image`, `Names`), templates (`Kind.Field`, `Template.fields` / `fill` / `names` / `unknown`, `Merge`). `PdfTemplate` is now this template set on pages; it renders as before, save that a value with a line end inside a code block of a template is a paragraph for each line.
