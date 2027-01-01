@@ -166,7 +166,9 @@ An `embed` holds the name of what is shown at its place, never a copy:
 `Store` key); core knows no storage.  A heading stands for its section, no name for the whole document.  A target that is on its own path already is not filled again, and one expansion reads 256
 targets at most: both places say so in words.  What came in has no place in this text and its names stay its own.  A fence of that name with something in it is a group, so no text is lost.
 
-Not done: a reference inside what came in (a chart's `#data`) is still looked up where it is drawn, not in the document it came from.
+What came from another document and points at a name says which one (`#data!A2:A13` becomes `key#data!A2:A13`); whoever looks a reference up takes the document with `EmbedElement.split`.
+
+Not done: the expansion is a function and runs again as a whole; it is not a calc of `Graph.Engine` yet.
 
 ### Diagrams
 

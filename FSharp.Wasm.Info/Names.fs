@@ -53,8 +53,8 @@ let find (text: string) (document: Element) : Element option =
     | ValueSome(name, _) -> all document |> List.tryPick (fun (n, e) -> if n = name then Some e else None)
     | ValueNone -> None
 
-// the properties that point: a link anywhere, the data of a chart's series (a `color` of `#ff0000` is none)
-let private pointing (e: Element) =
+/// The properties of an element that point at a name: a link anywhere, the data of a chart's series, an edge's ends, an embed's target (a `color` of `#ff0000` is none).
+let pointing (e: Element) =
     if e.Kind = Kind.Series then [ "link"; "x"; "y"; "size"; "totals" ]
     elif e.Kind = Kind.Edge then [ "from"; "to" ]
     // `of` of another document is not `#name`, so only one of this document is checked

@@ -92,3 +92,11 @@ The library is also a test of the compiler: it is compiled as a referenced proje
 showed up, and both were fixed in the compiler rather than written around here (fsharp-wasm `docs/STATUS.md`, 2026-11-21): a lambda in an argument whose type
 variable only the callee fixes (the `put` steps of `Ops`) was compiled with an `int` for it, and a private `show` of a test file was taken for the generic `show`
 of Wasmecto. The code reads the way one writes it, and that gate keeps both from coming back.
+
+### A whole editor without a widget: `Editor` (since 2027-01-01)
+
+`Editor` is a `Buffer` with undo: `Editor.ofText "…" |> Editor.run [ Command.Find("a", false); Command.Type "b" ] |> Editor.text`. No UI is needed, so a script, a test, a server or a
+model of language edits with the same rules as a person. A `Command` is data: typing, keys by name, placing and selecting, a `Splice`, find and replace all, moving and doubling lines,
+marks around the selection, cut, undo and redo. Typed words and runs of Backspace or Delete are one step each; 500 steps are kept. A view calls `Editor.key rows page shift name`,
+where `rows` says how its text is wrapped (`lineRows` without a view); `None` is a key that is the caller's. The clipboard stays with the host (`Editor.selected`, `Editor.cut`).
+What changed between two states is `Diff.splices`.

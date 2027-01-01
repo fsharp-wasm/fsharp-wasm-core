@@ -420,6 +420,17 @@ let private embeds =
             let own = "## Here\n\n::: embed of=#here\n:::"
             Expect.stringContains (all (EmbedElement.expand (library []) "a" (read own))) "#here (a cycle: not shown again)" "a part that holds its own embed"
 
+        testCase "a reference in what came from another document says which one" <| fun () ->
+            let series = Element.leaf Kind.Series [ "x", Text "#data!A2:A13"; "color", Text "#fff" ]
+            let chart = Element.node Kind.Chart [ "of", Text "bar" ] [ series ]
+            let other = { read "[there](#data)\n\n::: diagram\n::: box name=a\nA\n:::\n\na -> a\n:::" with Kids = chart :: (read "[there](#data)\n\n::: diagram\n::: box name=a\nA\n:::\n\na -> a\n:::").Kids }
+            let shown = EmbedElement.expand (fun name -> if name = "b" then ValueSome other else ValueNone) "a" (read "[here](#data)\n\n::: embed of=b\n:::")
+            let found (property: string) = Element.fold (fun all e -> match Element.str property e with "" -> all | v -> v :: all) [] shown |> List.rev
+            Expect.equal (found "x") [ "b#data!A2:A13" ] "the data"
+            Expect.equal (found "link") [ "#data"; "b#data" ] "a link of the host stays"
+            Expect.equal (found "color", found "from") ([ "#fff" ], [ "#a" ]) "a colour and a diagram's own link are none"
+            Expect.equal (EmbedElement.split "b#data!A2:A13") (struct ("b", "#data!A2:A13")) "for whoever looks it up"
+
         testCase "what is embedded keeps its names to itself, and what is not there is said" <| fun () ->
             let said = read "::: embed of=other\n:::\n\n## Risks\n\n::: embed of=#gone\n:::"
             let shown = EmbedElement.expand (library [ "other", "## Risks\n\nTheirs" ]) "a" said
