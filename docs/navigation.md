@@ -1,0 +1,73 @@
+# Navigation: where am I, where can I go, how do I come back
+
+A guide, 2027-01-01, for fsharp-wasm#83 (part 4).  It is written from the maintainer's picture: *a person flies through an application; a layer is a widget, a widget has drawers, and an
+entered drawer opens like a window that one goes through and comes back from; the person always knows where they are and where they can go; and the same application can still be a
+power tool, without a screen that is overloaded.*  "Exists" below was read from the sources on that day (`find.mjs`); nothing of the new is built.
+
+## The one sentence
+
+**There is one graph, the data graph, and its ids are the spine; navigation, workflow and status are typed views of it, not further graphs that hold copies.**
+
+| View | What it answers | Where it lives | Exists |
+|---|---|---|---|
+| Data graph | what is there, and what it refers to | `Graph.Doc`, `Info`, `Frame.Hierarchy` | yes |
+| Workflow (processes, flows) | what may happen next, by whom | `Workflow.Process`, the flow engine | yes (in progress) |
+| **Status** | in which state a thing is | a `Process` case on the node, its journal | yes, per application; not per node yet |
+| **Navigation** | where I am, what I can enter, how I get back | a **place**: a path of ids, a history | **no** (flat pages in `Shell`, `back` of the browser) |
+| Widget tree | what is on the screen | the view functions (`FSharp.Gui`) | yes |
+| Scene graph | what is drawn, picked, read aloud | `FSharp.Graphics.Scene` | yes |
+
+The widget tree and the scene graph are **outputs**: a view of the data and of the place.  Do not add a graph that keeps its own copy of the nodes: it goes stale, and it is what we have done
+too often (AGENTS.md 18).  What a navigation "graph" is, is: the nodes that can be **entered** (they have an area, see `composition.md`), the edges **enter**, **leave** and **jump** (a
+reference), and a **place** as state.
+
+## The place
+
+A **place** is a path of ids: `[ workspace; plan; "2027"; cell B7 ]`.  It lives in the application's model (and in the address bar and the browser's history where the host has them), never in a widget.
+
+- `enter id` pushes, `leave` pops, `jump path` replaces; a history (back and forward) is a list of places; a place can be saved and sent (a link).
+- The **same** place drives: the breadcrumb (a path of names, each one a way out), the screen reader ("Accounting, 2027, cell B7, level 3 of 4"), the window title, the **back** key and gesture, and which areas are open.
+- A place is checked against the data: an id that is gone (a deleted row) shows where the path broke and the nearest place that exists, not an empty screen.
+- **Entering is the continuous case of zooming**: a chart that you zoom into, a grid cell that you open into its sub-grid, a card that opens into a week are one gesture at different sizes; the level
+  of detail is the depth.  The transition is an animation on the one clock (graphics#29), which is what makes it feel like flying and not like a page load; without the clock it is a cut, and that is
+  allowed (reduced motion).
+
+## One model, several faces: the modes of the tree
+
+A list of things that contain things is **one model** (`Hierarchy`, a `Doc` subtree, a menu) and it has **several presentations**.  The widget takes the model and a `Mode`; the *host* chooses
+the mode from the room and the input, the person may override it.
+
+| Mode | What it is | When |
+|---|---|---|
+| **Tree** | indented rows with twisties (`FSharp.Gui.Tree`, ARIA keys) | wide, a pointer, an outline is the task |
+| **Drop-down** | the current node as a field, the subtree in a popover | a toolbar, a form field, a few choices |
+| **Drill-down** | only the children of the current node, a header with the way back | a phone; "enter and show only the submenu" |
+| **Breadcrumb + list** | the path above, the siblings below | one-handed, deep trees |
+| **Columns** | one column per level, the path highlighted | wide, many levels, browsing |
+| **Search** | a field and the matches with their path | big trees, a keyboard |
+
+The accounting grid's rows and columns are the same model: folding a group is **tree** mode, *jumping into* a cell's lines (its tab) is **drill-down** on the data; the charts' zoom is
+**enter** on a range (an axis, graphics#28).  The school application's lists are flat today: they are the first consumer for **drill-down** on a phone.
+
+## Calm, and still a power tool
+
+- **One task a screen** (AGENTS.md 15) is a rule about *depth*: what is rarely needed is one enter away, not on the screen.  The power of a classic tool is kept by **density** and **shortcuts**, not
+  by showing everything: an expert sees the same model as a compact tree with keys and chords, a newcomer the drill-down with big targets; the *application does not fork*.
+- Every place has: a name, a way out, and (where it makes sense) a **map**: the whole tree at a glance, with "you are here" marked.
+- A command palette (search across places and actions) is the flight computer: it reaches any place in a few keys.  It already exists as `Commands` in the GUI.
+- **No place without a way back** (Esc, back, the breadcrumb) and **no way back that leaves unsaved work without saying so**.
+
+## What to build, in this order, each with its first consumers (AGENTS.md 14)
+
+1. **Core: `Place`** (an id path, enter/leave/jump, history, validity against the data; a link form).  No geometry.  Consumers: the accounting workbench (its tabs are places), the document editor.
+2. **GUI: ids scoped per area** (`composition.md`, gui#20): a place is only as good as its ids.  This is the prerequisite of 3 and 4.
+3. **GUI: `Tree` takes a `Mode`** (tree, drop-down, drill-down, breadcrumb + list, columns), the host picks by room and input.  Consumers: the school application's lists (drill-down on a phone) and the accounting grid.
+4. **GUI `Shell`: a place instead of a flat page**: the bar, the tabs and the drawer show the path; the screen reader speaks it.
+5. **Scene graph: a layer as a widget**: the layer is an area (`composition.md`), entering it is `enter`.
+6. **The map and the transition** on the clock of graphics#29.
+
+## Rules for every session
+
+- Before you write a list, tree, menu, breadcrumb or "back": `find.mjs navigate place path tree mode` (AGENTS.md 18), and use or extend these; a screen with its own navigation logic is a finding.
+- A new screen says which place it is, what it can enter and how one leaves it, in its first commit message.
+- Measure what a person needs on a phone, read the screenshots at phone width (AGENTS.md 15), and keep the expert path: keys for everything that the pointer does.
