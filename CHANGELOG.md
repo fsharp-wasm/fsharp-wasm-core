@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+- 2027-01-01: `FSharp.Wasm.Edit.Editor`: a multi-line editor without a widget (docs/edit.md): undo and redo, `Command`s as data (keys, find and replace, move and double lines, marks around a selection, cut), Up and Down by the rows a view names.
+
 ### Fixed
 - 2027-01-01: `EmbedElement.expand`: a reference in what came from another document names that document (`key#name`), so it is not looked up in the one it is shown in; `EmbedElement.split` takes it apart (fsharp-wasm-core#59).
 

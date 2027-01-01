@@ -28,6 +28,7 @@
     <Compile Include="../FSharp.Wasm.Libs.Tests/MarkdownTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/InfoTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/LinesTests.fs" />
+    <Compile Include="../FSharp.Wasm.Libs.Tests/EditorTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ReviewTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/DocumentsTests.fs" />
     <Compile Include="../FSharp.Wasm.Libs.Tests/ReplicaTests.fs" />
