@@ -52,6 +52,13 @@ let private BoxWords = [ "name"; "fill"; "stroke"; "line"; "pad"; "width"; "heig
 let private number (s: string) =
     s <> "" && s <> "." && s |> Seq.forall (fun c -> Char.IsDigit c || c = '.') && (s |> Seq.filter ((=) '.') |> Seq.length) <= 1
 
+/// `::: embed of=document#name as=view`, with nothing in it.  A name may have spaces, so `of` runs to ` as=` or the end of the line.
+let private embed (info: string) : Element =
+    let rest = info.Substring(info.IndexOf "of=" + 3).Trim()
+    let cut = rest.LastIndexOf " as="
+    let named, view = if cut < 0 then rest, "" else rest.Substring(0, cut).Trim(), rest.Substring(cut + 4).Trim()
+    Element.node Kind.Embed [ word "of" named; word "as" view ] []
+
 /// `::: columns`, `::: box ellipse fill=#eef width=2`, `::: diagram right`; a name of its own is a group without an outline that keeps it.
 let private divided (info: string) (kids: Element list) : Element =
     let prop (word: string) =
@@ -141,6 +148,8 @@ let rec private block (n: Node) : Element =
                 | Paragraph runs -> (match links runs with ValueSome found -> found | ValueNone -> [ block node ])
                 | _ -> [ block node ]
             divided info (List.collect read nodes)
+        // a fence of that name with something in it is a group, so that no text is lost
+        | Div(info, []) when info.StartsWith "embed of=" -> embed info
         | Div(info, nodes) -> divided info (List.map block nodes)
     Element.over n.First n.Last element
 
@@ -285,6 +294,9 @@ let rec private blockText (marker: string) (e: Element) : string =
     | Kind.Rule -> "***"
     | Kind.Columns
     | Kind.Box -> "::: " + divWords e + "\n" + blocks e.Kids + "\n:::"
+    | Kind.Embed ->
+        let view = Element.str "as" e
+        "::: embed of=" + Element.str "of" e + (if view = "" then "" else " as=" + view) + "\n:::"
     // the boxes, then the links, a line each
     | Kind.Diagram ->
         let edges, boxes = e.Kids |> List.partition (fun k -> k.Kind = Kind.Edge)

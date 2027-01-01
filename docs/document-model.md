@@ -70,7 +70,7 @@ the text it is.
 | `field` | `key` of the value; `table` when it is one | templates | Teach |
 | `sheet` | `cells` (a map in the `Doc`) or `table` | XLSX | Teach or accounting |
 | `chart` | `of`, with `series`, `axis` and `note` children (below) | XLSX, PPTX, authors | with the plots session |
-| `embed` | `type` (the application's), `src` | any | when a consumer asks |
+| `embed` | `of` (`#name`, `document`, `document#name`), `as` (a view); no kids until expanded | Markdown (`::: embed`), authors | plan editor |
 | `page`, `frame` | `x`, `y`, `w`, `h`, `rotate` for what is placed, not flowed | PPTX, designers | widget editor |
 | `diagram`, `edge` | `direction` (`right`, else top down); `from`, `to` (`#name` of a box), the label as text | Markdown (`::: diagram`), authors | plan editor |
 | `columns`, `box` | `width` of a column (its share); `shape` (`rect`, `round`, `ellipse`, `diamond`, `none`), `fill`, `stroke`, `line`, `pad`, `height` | Markdown (`:::`), authors | plan editor |
@@ -152,6 +152,21 @@ A name of its own (`::: aside`) is a group without an outline that keeps its nam
 (PDF, screen) gives shapes as paths and puts the text of an ellipse or a diamond in the rectangle inside it, centred; columns narrower than nine times the size of the text stand one under the other, and a
 row of columns or a framed box is not cut at the foot of a page.  `HtmlWrite.page` makes one file without script (flex that wraps, CSS frames, SVG behind an ellipse or a diamond).  `DocxWrite.write`
 makes them tables: Word has no flowing ellipse, so a shaped box is a framed cell there.  `DocxWrite.revise` changes their text in place, as that of any table.
+
+### Embeds
+
+An `embed` holds the name of what is shown at its place, never a copy:
+
+```
+::: embed of=The rollout#timeline as=week
+:::
+```
+
+`EmbedElement.expand resolve key document` fills every embed for whoever draws or writes the document; the document itself keeps the name.  The application says where documents are (`resolve`, a
+`Store` key); core knows no storage.  A heading stands for its section, no name for the whole document.  A target that is on its own path already is not filled again, and one expansion reads 256
+targets at most: both places say so in words.  What came in has no place in this text and its names stay its own.  A fence of that name with something in it is a group, so no text is lost.
+
+Not done: a reference inside what came in (a chart's `#data`) is still looked up where it is drawn, not in the document it came from.
 
 ### Diagrams
 
