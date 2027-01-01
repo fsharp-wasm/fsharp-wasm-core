@@ -1,0 +1,81 @@
+# One Elmish loop (characterisation, 2027-01-01)
+
+Issue: fsharp-wasm-core#32 (row 2 of `fsharp-wasm/docs/sdk-reorg.md`).  This is step 1 and 2 of `consolidation.md`: what exists, what each copy can say, who uses it.
+Nothing is changed by this page.  Everything below was read from the `develop` checkouts of 2027-01-01.
+
+## 1. The three loops
+
+| | `FSharp.Graphics.Tea` (graphics, 161 lines) | `Browser.Elmish.Core` (runtime, 56 lines) | `FSharp.Gui.Program` + `Host` (gui, 105 lines) |
+|---|---|---|---|
+| model | `Init: unit -> Model * Cmd` | `Init: unit -> Model * Cmd` | none: the host is given the first model (`Host(text, program, init, clock)`) |
+| update | `Model -> Msg -> Model * Cmd` | `Msg -> Model -> Model * Cmd` (**arguments reversed**) | `Model -> Msg -> Model` (**no Cmd**) |
+| view | `Model -> Scene` | `Model -> Dispatch -> Node` | `Ui<'Msg> -> Vec2 -> Model -> Scene`; `Ui` carries theme, text engine, pointer/focus state, time, `Lift`, `Send` |
+| `Cmd` | a **union**: `CmdNone`, `Batch`, `Emit msg`, `Timer(ms,msg)`, `LoadImage(url, ImageId->msg)`, `LoadFont(url,px, FontId->msg)`, `Http(url, string->msg)` | a **list of functions** `Dispatch -> unit`; `none`, `ofMsg`, `batch` | none |
+| `Sub` | `type Sub = (('Msg->unit)->unit) list`, "for future use"; **no code reads it** | none | none |
+| who performs effects | `Runtime.start`/`runHeadless`: **only `Emit`** (the other four cases are dropped, in the headless runtime and nowhere else: there is no browser host for Tea in the checkouts) | `runWith` runs every function after the render | the application's `Env` (functions it is given: storage, clock, network), called from its own `update`; the host does not know of effects |
+| what else the host does | headless frames: resolve, diff, encode to a draw list | DOM `render` of the whole tree per message | holds `UiState` (hover, press, focus, finger, reveal) **for everything on the canvas**; `Unlift`/`Lift` route toolkit messages; `Focus before after` moves the focus after a model change; `Fit size` feeds the window size into the model; `Theme size model`; `Reveal` scrolls the focus into view; `Version`, `LastUpdateMs` |
+| tests | 6 in `WasmTests.fs` (`teaTests`: init, dispatch, frame non-empty, frame count, determinism, `Cmd.emit` on init) | 5 in `tests/Unit/ElmishTests.fs`: they only build the values (`Cmd.none` is `[]`, a program can be constructed): they never run a loop | `WidgetTests.fs` (`Host<Counter,CounterMsg>`: dispatch, focus, finger, build twice) and `KeyboardTests.fs`; every application tests its own `update` |
+
+## 2. Who uses which
+
+- **`Gui.Program` + `Host`: 7 applications** build their program on it (accounting, saas, workflow editor, storefront, lumen, teach, logistic; grep of `Program<`/`Host(` 2027-01-01; the stack map says 10 reference `FSharp.Gui`); the widget editor (ide) has its own class `Host` that calls its `Model.update`.  This is the loop that runs.
+- **`Tea`: 5 projects reference it, and none runs its loop.**  The widget editor (`Model.fs`) and the accounting grid (`Model.fs`) use it for the *type* `Cmd<'Msg>` and the value `Cmd.none`: their `update` returns `Model * Cmd` and the host drops the second half (`let after, _ = Model.update ...`, ide `App.fs:67`).  Saas, workflow and storefront reference the project and use no name of it.  So what Tea *can* say (`Timer`, `Http`, `LoadImage`, `LoadFont`) is **said nowhere and performed nowhere**.
+- **`Browser.Elmish`: 0 applications.**  Its users are 8 demos of the runtime and its own 5 tests.  (`FSharpWasmRuntime` has 12 applications, but they use `Browser.Dom`/`Html`/`Store`, not the loop.)
+
+What the applications really do about effects: a `Cmd` is never needed because `Env` carries them (the same functions in every test: a pure `update env model msg`).  That is the model that works today and it is the one the merge has to keep: **a command is data that the host performs, and the application's `update` is pure under every host**, as the issue says.
+
+## 3. What each one can say that the others cannot (the union)
+
+From **Tea**: commands as data that a test can read (`Cmd.flatten`, equality on the union), `Emit` (a message now), `Timer`, the asset loads, `Http`.  
+From **Browser.Elmish**: an arbitrary effect (`Dispatch -> unit`), which is what a browser API that answers later needs (IndexedDB, worker, pub/sub in the demos); not readable by a test.  
+From **Gui**: the host state of the toolkit (`Lift`/`Unlift`), focus follow-up, fit to the window, theme by size and model, and **a pure update without a command** (a `Program` for which nothing happens outside is the common case: all 7 applications).
+
+What none has: subscriptions as data (a timer, a resize, a key, a storage event that lives while the model says so), a `Cmd.map` (the child of an area needs it), a `step` that a test runs without any host.
+
+## 4. Proposal (to be agreed before code)
+
+**Place.** A new small project `FSharp.Wasm.Elmish` in fsharp-wasm-core, no dependency but `FSharp.Wasm.Core` (the lowest layer all three reach; the graphics ids and the DOM `Node` stay above).  `Looked for: elmish program cmd sub -> FSharp.Graphics.Tea, Browser.Elmish.Core, FSharp.Gui.Program (the three of this page); the core has no loop (Actors is a mailbox, Live is rows)`.
+
+```fsharp
+type Cmd<'Msg> =
+    | None
+    | Batch of Cmd<'Msg> list
+    | Emit of 'Msg                                   // a message now (Tea)
+    | After of ms: int * 'Msg                        // (Tea Timer)
+    | Call of service: string * request: string * reply: (string -> 'Msg)   // Http, LoadImage, LoadFont, storage: a named service the host performs; data, so a test reads it
+    | Run of (('Msg -> unit) -> unit)                // the escape hatch of Browser.Elmish; the only case a test cannot read
+
+type Sub<'Msg> = Sub of key: string * ...           // Every(ms,msg), On(event, payload->msg): keyed, so that a host diffs two subscription sets
+
+type Program<'Model,'Msg> =
+    { Init: unit -> 'Model * Cmd<'Msg>
+      Update: 'Model -> 'Msg -> 'Model * Cmd<'Msg>   // the order of Tea and Gui
+      Subscribe: 'Model -> Sub<'Msg> list }
+
+module Program = ofUpdate (pure update, no command) | step (model, msgs) -> model, cmds   // the test of an update under no host
+module Cmd = none | batch | emit | after | call | map | flatten | ofFunction
+```
+
+- **`Cmd.map` and `Sub.map`** exist from day one: the child of an `area` (gui#20) is a `Program` whose messages are lifted, and a command of the child must be lifted with it.
+- **`LoadImage`/`LoadFont`** stay as functions of graphics that build `Call("image", url, parse)`; core knows no `ImageId`.
+- **Browser.Elmish** gets `Update` in the order of the others (an obsolete forwarding module keeps the old order for a while).
+
+### The constraint: a superset of `FSharp.Gui.Program` (Documents session, gui#20)
+
+`FSharp.Gui.Program` keeps **every field and its type as it is today** (`Update: Model -> Msg -> Model`, `Lift`, `Unlift`, `Focus`, `Theme`, `Fit`, `View: Ui<'Msg> -> Vec2 -> Model -> Scene`), and `Ui<'Msg>` stays a record with `Lift` and `Send`.  The new loop is **added beside** it, not instead:
+
+1. slice 1: the core project, with its tests under .NET and WebAssembly GC; no consumer changes.
+2. slice 2: `Host` accepts a core program too: `Host.ofProgram` / a field `Effects: (Cmd<'Msg> -> unit) option` that the host runs after `Update` when the application gives one (a new *optional* field would break record construction in 7 applications, so the proposal is a **second constructor** and a function `Program.withCommands`, not a new field).  A child program of an `area` then is the core `Program` plus a lift, and `Cmd.map` is the seam the issue asked for.
+3. slice 3: Tea and Browser.Elmish become forwarding definitions over the core (their tests move with them); the widget editor and accounting drop `open FSharp.Graphics.Tea` for the core `Cmd`.
+4. later: a browser interpreter for `Call` and `After` (only then Timer and Http are performed anywhere), written once in the runtime; the headless interpreter (`Emit`, `After` on a fake clock, `Call` answered by a table) in the core for tests.
+
+**Asked of the Documents session before slice 2**: does `area` need more from the child than `Update`, `Lift`, `Unlift`, `View` and `Focus`?  In particular: does the child's `Init` matter (today `Host` takes the model), and does it want `Cmd` at all (the decision in gui#20 is that edits travel out as data, which is a message lifted to the parent, not a command)?
+
+## 5. What is not merged
+
+- The **renderers**: the scene diff/encode of Tea's runtime, the DOM `render`, the canvas `Host` with its pointer and focus state stay where they are; only `Program`, `Cmd`, `Sub` and `step` move down.
+- `Ui<'Msg>` and `UiState`: they are the toolkit's, not the loop's.
+
+## 6. Characterisation before merging (step 2)
+
+Tests to write first, running on both sides: (a) the six `teaTests` cases against the core `step`; (b) `Cmd.flatten`/`map` laws (`map id = id`, `flatten (batch [a;b]) = flatten a @ flatten b`); (c) `Emit` chains terminate in order; (d) the same `update` function gives the same model under the headless runner, the Gui `Host` and the DOM loop (the ElmishTests of the runtime never ran a loop: this is the missing test).
