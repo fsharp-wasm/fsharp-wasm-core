@@ -328,6 +328,11 @@ module PdfWrite =
             match box with
             | Flow.Shape(segments, paint) -> shape segments paint
             | Flow.Figure(form, r, paint) -> shape (Flow.outline form r) paint
+            | Flow.Arrow(way, ink) ->
+                let line, head = Flow.arrow 8.0 way
+                shape [| yield Flow.MoveTo line.[0]; for p in Array.skip 1 line -> Flow.LineTo p |] { Fill = ValueNone; Stroke = ValueSome ink; Width = 1.0 }
+                if head.Length = 3 then
+                    shape [| Flow.MoveTo head.[0]; Flow.LineTo head.[1]; Flow.LineTo head.[2]; Flow.Close |] { Fill = ValueSome ink; Stroke = ValueNone; Width = 0.0 }
             | Flow.Fill(r, ink) -> fill ink r.X r.Y r.W r.H
             // a turned text is the label of a drawing: neither underlined nor a link
             | Flow.Box.Run r when r.Angle <> 0.0 ->
@@ -415,7 +420,7 @@ module PdfWrite =
         |> List.rev
 
     /// `render` with a hand for what the layout cannot draw itself (a chart): `draw element width height` gives its boxes from its own top left corner, lengths in points.
-    let renderDrawn (draw: Element -> float -> float -> Flow.Box[] voption) (title: string) (setting: Flow.Setting) (pictures: string -> byte[] voption) (document: Element) : byte[] =
+    let renderArranged (arrange: Flow.Arrange) (draw: Element -> float -> float -> Flow.Box[] voption) (title: string) (setting: Flow.Setting) (pictures: string -> byte[] voption) (document: Element) : byte[] =
         let images = taken pictures (document :: ([ setting.Header; setting.Footer ] |> List.choose ValueOption.toOption))
         let indexed = images |> List.mapi (fun i (src, _) -> src, i) |> Map.ofList
         let picture (src: string) = match Map.tryFind src indexed with Some i -> ValueSome i | None -> ValueNone
@@ -429,7 +434,8 @@ module PdfWrite =
                         let image = snd images.[i]
                         ValueSome(struct (float image.Width * 0.75, float image.Height * 0.75))
                     | ValueNone -> ValueNone
-              Draw = draw }
+              Draw = draw
+              Arrange = arrange }
         let sheets = Flow.pages setting host document
         // after the catalog, the page tree, the fonts and the title: two objects for each page, then the bookmarks, then the pictures
         let info = 3 + faces.Length
@@ -490,6 +496,10 @@ module PdfWrite =
         @ bookmarks
         @ List.concat pictureObjects
         |> file info
+
+    /// `renderArranged` for a writer that arranges no diagram: a diagram is set one box under the other, its links as lines of text.
+    let renderDrawn (draw: Element -> float -> float -> Flow.Box[] voption) (title: string) (setting: Flow.Setting) (pictures: string -> byte[] voption) (document: Element) : byte[] =
+        renderArranged (fun _ _ _ -> ValueNone) draw title setting pictures document
 
     /// A document as a PDF: set by `Flow`, as a preview sets it, on pages of the setting's size; its headings are bookmarks, its links to headings and to the web are live.  `pictures` gives the
     /// bytes of a picture's address (`inlined` for the ones the document carries); a picture that is not given, or is of a form a PDF does not take, shows its description.
