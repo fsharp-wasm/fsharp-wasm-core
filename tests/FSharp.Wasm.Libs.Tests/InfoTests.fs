@@ -210,11 +210,11 @@ let private flow =
             Expect.equal (runs setting two |> Array.map (fun (_, x, _) -> x)) [| 20.0; 20.0 |] "too narrow: under"
             let shaped = (Flow.pages wide host (MarkdownElement.read "::: box ellipse fill=#ff0000\nhi\n:::")).[0].Boxes
             match shaped with
-            | [| Flow.Shape(outline, paint); Flow.Box.Run r |] ->
+            | [| Flow.Figure(form, frame, paint); Flow.Box.Run r |] ->
                 Expect.equal (paint.Fill, paint.Stroke) (ValueSome(Flow.Ink.Rgb 0xFF0000), ValueNone) "filled"
                 let struct (top, bottom) = Flow.bounds shaped.[0]
                 Expect.equal (top, int (r.Y + r.H * 0.5 + 0.5)) (20.0, int ((top + bottom) * 0.5 + 0.5)) "the text in its middle"
-                Expect.equal (outline.Length, int (r.X + 5.0)) (6, 220) "an ellipse, the text centred"
+                Expect.equal (form, (Flow.outline form frame).Length, int (r.X + 5.0)) (Flow.Form.Ellipse, 6, 220) "an ellipse, the text centred"
             | other -> failwithf "%d boxes" other.Length
 
         testCase "a reference names what it points at and a part of it; only what points can be broken" <| fun () ->

@@ -53,6 +53,14 @@ type Row =
 /// A scenario changes drivers by code and nothing else.  The first scenario of a model is the base and changes nothing.
 type Scenario = { Name: string; Overrides: (string * Series)[] }
 
+/// A number that is known because its month is over: it stands in that month in place of the driver or the formula of its row.
+type Actual =
+    { Code: string
+      /// The calendar year and month (1 to 12)
+      Year: int
+      Month: int
+      Value: float }
+
 type Model =
     { Name: string
       StartYear: int
@@ -60,7 +68,8 @@ type Model =
       StartMonth: int
       Months: int
       Rows: Row[]
-      Scenarios: Scenario[] }
+      Scenarios: Scenario[]
+      Actuals: Actual[] }
 
 module Series =
     let constant (v: float) : Series = { Value = v; Changes = [||] }

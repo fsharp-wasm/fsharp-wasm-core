@@ -43,3 +43,10 @@ The first consumer is the forecast of `fsharp-wasm-accounting`.  A second one (t
 reads it), `readers` (what stands in the way of removing a row) and `freeCode`. Whether the result calculates is asked of a forecast of it.
 
 `ModelJson.encode` and `decode` are what a forecast is kept as; a text that is not a sound model is refused with the reason.
+
+## Actuals
+
+`Model.Actuals` are numbers of months that are over, by row name and calendar month. An actual stands in its month in place of the driver or the formula; the months after it, the
+quarters and the years read it (`Cash[-1]` in April is March's actual). Headers and totals have none of their own. `Actuals.ofCsv` reads `row,month,value` (`Rent,2027-03,3200`) and
+says every line it cannot take, taking nothing then; `Actuals.merge` lets the later of two hold; `Actuals.against plan f` is each month with an actual beside what `plan` held there.
+An actual for a balance that the rows around it do not bear out shows as a balance sheet that does not balance: the check is not switched off for it.

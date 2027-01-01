@@ -59,7 +59,8 @@ module Outline =
         let renamed (name: string) = if same name old then code else name
         { m with
             Rows = m.Rows |> Array.mapi (fun k r -> { r with Code = (if k = i then code else r.Code); Formula = mapNames renamed r.Formula; Opening = mapNames renamed r.Opening })
-            Scenarios = m.Scenarios |> Array.map (fun s -> { s with Overrides = s.Overrides |> Array.map (fun (c, series) -> renamed c, series) }) }
+            Scenarios = m.Scenarios |> Array.map (fun s -> { s with Overrides = s.Overrides |> Array.map (fun (c, series) -> renamed c, series) })
+            Actuals = m.Actuals |> Array.map (fun a -> { a with Code = renamed a.Code }) }
 
     /// A name no row has: the one asked for, else with a number.
     let freeCode (m: Model) (wanted: string) : string =
@@ -83,7 +84,8 @@ module Outline =
         let gone (code: string) = Array.exists (fun j -> same m.Rows.[j].Code code) [| i .. stop - 1 |]
         { m with
             Rows = splice m.Rows i stop [||]
-            Scenarios = m.Scenarios |> Array.map (fun s -> { s with Overrides = s.Overrides |> Array.filter (fun (c, _) -> not (gone c)) }) }
+            Scenarios = m.Scenarios |> Array.map (fun s -> { s with Overrides = s.Overrides |> Array.filter (fun (c, _) -> not (gone c)) })
+            Actuals = m.Actuals |> Array.filter (fun a -> not (gone a.Code)) }
 
     /// The block of row `i` one level deeper (`1`) or higher (`-1`), where the outline allows it: deeper only under a row above it that is as deep or deeper, higher not above the top.
     let indent (delta: int) (i: int) (m: Model) : Model =
