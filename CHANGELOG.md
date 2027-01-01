@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- 2027-01-01: `FSharp.Wasm.Edit.Editor`: a multi-line editor without a widget (docs/edit.md): undo and redo, `Command`s as data (keys, find and replace, move and double lines, marks around a selection, cut), Up and Down by the rows a view names.
 - 2027-01-01: **diagrams in documents**: `diagram` and `edge` (`::: diagram` with `a -> b: words` lines), set by `Flow` with the boxes arranged by whoever has a graph layout (`Flow.Host.Arrange`, a new field; `Flow.Box.Arrow`, a new case); `PdfWrite.renderArranged`.
 - 2027-01-01: `FSharp.Wasm.Api.Form`: `application/x-www-form-urlencoded` (`encode`, `decode`, `query`), next to `Url`. It was `Form` of `FSharp.Wasm.Auth`.
 - 2026-12-31: `FSharp.Wasm.Forecast`: a driver model of a company over time (docs/forecast.md). Rows with names and formulas that read each other by name (`Units * Price`, `Cash[-1]`), months that fold into quarters and years by what a row is (flow, balance, rate, result), scenarios that change drivers, checks (the balance sheet balances), and the templates `Templates.service` and `Templates.products` with the three statements. Under .NET and as WebAssembly GC.

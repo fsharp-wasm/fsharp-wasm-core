@@ -28,6 +28,7 @@
     <Compile Include="MarkdownTests.fs" />
     <Compile Include="InfoTests.fs" />
     <Compile Include="LinesTests.fs" />
+    <Compile Include="EditorTests.fs" />
     <Compile Include="ReviewTests.fs" />
     <Compile Include="DocumentsTests.fs" />
     <Compile Include="ReplicaTests.fs" />
