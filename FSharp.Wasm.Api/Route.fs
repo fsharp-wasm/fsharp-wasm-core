@@ -46,6 +46,27 @@ module Url =
                     i <- i + 1
             Encoding.UTF8.GetString(out.ToArray())
 
+/// `application/x-www-form-urlencoded`: a query, the body of a form, what a redirect brings back.
+module Form =
+    let encode (fields: (string * string) list) : string =
+        fields |> List.map (fun (name, value) -> Url.encode name + "=" + Url.encode value) |> String.concat "&"
+
+    /// The fields of a query (with or without its `?`) or of a form body, decoded: '+' is a space, a name without '=' has no text, a field may come twice.
+    let decode (text: string) : (string * string) list =
+        let part (s: string) = Url.decode (s.Replace("+", " "))
+        let body = if text.StartsWith "?" then text.Substring 1 else text
+        body.Split('&')
+        |> Array.filter (fun pair -> pair <> "")
+        |> Array.map (fun pair ->
+            let at = pair.IndexOf '='
+            if at < 0 then part pair, "" else part (pair.Substring(0, at)), part (pair.Substring(at + 1)))
+        |> List.ofArray
+
+    /// The address with the fields added to its query; without fields, the address as it is.
+    let query (url: string) (fields: (string * string) list) : string =
+        if List.isEmpty fields then url
+        else url + (if url.IndexOf '?' < 0 then "?" else "&") + encode fields
+
 /// How a value stands in a path or a query.
 [<NoEquality; NoComparison>]
 type Param<'T> =

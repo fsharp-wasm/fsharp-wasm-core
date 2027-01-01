@@ -78,6 +78,27 @@ let outline (form: Form) (r: Rect) : Segment[] =
            Close |]
     | Form.Rectangle _ -> [| MoveTo(at 0.0 0.0); LineTo(at 1.0 0.0); LineTo(at 1.0 1.0); LineTo(at 0.0 1.0); Close |]
 
+/// The way of a link as a path writer draws it: the line up to where the head starts, and the head, a triangle whose tip is the last point.
+let arrow (length: float) (points: Point[]) : Point[] * Point[] =
+    let tip = points.[points.Length - 1]
+    let back = points.[points.Length - 2]
+    let dx, dy = tip.X - back.X, tip.Y - back.Y
+    let far = sqrt (dx * dx + dy * dy)
+    if far <= 0.0 then points, [||]
+    else
+        let long = min length (far * 0.8)
+        let ux, uy = dx / far, dy / far
+        let bx, by, half = tip.X - ux * long, tip.Y - uy * long, long * 0.45
+        let line = Array.copy points
+        line.[line.Length - 1] <- { X = bx; Y = by }
+        line, [| tip; { X = bx - uy * half; Y = by + ux * half }; { X = bx + uy * half; Y = by - ux * half } |]
+
+/// Where the boxes of a diagram stand and how its links run, from (0, 0): the top left of each box, for each link the points of its way (none: it is not drawn), and the size of the whole.
+type Arrangement = { At: Point[]; Ways: Point[][]; Width: float; Height: float }
+
+/// A layout of a graph: whether it runs from left to right, the sizes of the boxes, the links as pairs of their places.
+type Arrange = bool -> struct (float * float)[] -> struct (int * int)[] -> Arrangement voption
+
 [<Struct>]
 type Paint = { Fill: Ink voption; Stroke: Ink voption; Width: float }
 
@@ -110,13 +131,17 @@ type Box =
     | Shape of Segment[] * Paint
     /// The outline of a box.
     | Figure of Form * Rect * Paint
+    /// A line through these points with a head at the last: how a link of a diagram runs.
+    | Arrow of Point[] * Ink
 
 /// What a layout is handed: `Advances face size text` is the distance of each unit of the text from its start (one longer than the text), `Size` the natural size of an object that is there,
 /// `Draw` the boxes of an object (a chart) at a width and a height, from its own top left corner, where whoever lays out can draw it; otherwise it stays an `Object`.
 type Host =
     { Advances: Face -> float -> string -> float[]
       Size: Element -> struct (float * float) voption
-      Draw: Element -> float -> float -> Box[] voption }
+      Draw: Element -> float -> float -> Box[] voption
+      /// A layout of a graph, from whoever has one; without it a diagram is set one box under the other.
+      Arrange: Arrange }
 
 let private points (segment: Segment) =
     match segment with
@@ -135,16 +160,24 @@ let bounds (box: Box) : struct (float * float) =
     | Shape(segments, _) ->
         let ys = [ for s in segments do for p in points s -> p.Y ]
         if ys.IsEmpty then struct (0.0, 0.0) else struct (List.min ys, List.max ys)
+    | Arrow(way, _) ->
+        let ys = way |> Array.map (fun (p: Point) -> p.Y)
+        if ys.Length = 0 then struct (0.0, 0.0) else struct (Array.min ys, Array.max ys)
 
-/// The box moved.
-let move (dx: float) (dy: float) (box: Box) : Box =
-    let point (p: Point) = { X = p.X + dx; Y = p.Y + dy }
-    let rect (r: Rect) = { r with X = r.X + dx; Y = r.Y + dy }
+// every point of a box through `point`, every length times `k`
+let private mapped (point: Point -> Point) (k: float) (box: Box) : Box =
+    let rect (r: Rect) =
+        let at = point { X = r.X; Y = r.Y }
+        { X = at.X; Y = at.Y; W = r.W * k; H = r.H * k }
     match box with
-    | Box.Run r -> Box.Run { r with X = r.X + dx; Y = r.Y + dy }
+    | Box.Run r ->
+        let at = point { X = r.X; Y = r.Y }
+        Box.Run { r with X = at.X; Y = at.Y; H = r.H * k; Size = r.Size * k }
     | Fill(r, ink) -> Fill(rect r, ink)
-    | Figure(form, r, paint) -> Figure(form, rect r, paint)
     | Object(r, e, from) -> Object(rect r, e, from)
+    | Figure(form, r, paint) ->
+        let form = match form with Form.Rectangle corner -> Form.Rectangle(corner * k) | other -> other
+        Figure(form, rect r, { paint with Width = paint.Width * k })
     | Shape(segments, paint) ->
         let moved =
             segments
@@ -153,7 +186,11 @@ let move (dx: float) (dy: float) (box: Box) : Box =
                 | LineTo p -> LineTo(point p)
                 | CurveTo(a, b, c) -> CurveTo(point a, point b, point c)
                 | Close -> Close)
-        Shape(moved, paint)
+        Shape(moved, { paint with Width = paint.Width * k })
+    | Arrow(way, ink) -> Arrow(Array.map point way, ink)
+
+/// The box moved.
+let move (dx: float) (dy: float) (box: Box) : Box = mapped (fun p -> { X = p.X + dx; Y = p.Y + dy }) 1.0 box
 
 /// A block as set, from its own top: what it draws, where it may be cut across pages, what stands again after a cut (the head of a table), and whether it stays with what follows.
 type Block =
@@ -231,7 +268,7 @@ let private splitLabel (runs: Piece list) : Piece list * Piece list =
     split [] runs
 
 /// The state of setting one block.
-type private Setter(host: Host, size: float) =
+type private Setter(host: Host, size: float, centred: bool) =
     let boxes = ResizeArray<Box>()
     let cuts = ResizeArray<float>()
     // the head of the table that the block is, which stands again after a cut
@@ -271,6 +308,7 @@ type private Setter(host: Host, size: float) =
                 | Object(r, _, _) -> reaches r.Y (r.X + r.W)
                 | Fill _
                 | Figure _
+                | Arrow _
                 | Shape _ -> ()
             let shift (y: float) = max 0.0 (x + w - reach.[y]) * share
             for i in from .. boxes.Count - 1 do
@@ -279,6 +317,7 @@ type private Setter(host: Host, size: float) =
                 | Object(r, e, source) -> boxes.[i] <- Object({ r with X = r.X + shift r.Y }, e, source)
                 | Fill _
                 | Figure _
+                | Arrow _
                 | Shape _ -> ()
             last <- -1
 
@@ -525,7 +564,7 @@ type private Setter(host: Host, size: float) =
         last <- -1
         let left = x + (w - wide) * 0.5
         let content = this.Blocks(at, node.Kids, source, left, y + pad, wide, ink) - (y + pad)
-        if within < 1.0 then this.Align(from, "middle", left, wide)
+        if within < 1.0 || centred then this.Align(from, "middle", left, wide)
         let high = max (Element.size "height" 0.0 node) (content / within + 2.0 * pad)
         if framed then
             let down = (high - content) * 0.5 - pad
@@ -546,6 +585,75 @@ type private Setter(host: Host, size: float) =
         cutting <- outer
         cut (y + high)
         y + high
+
+    /// Boxes with links between them.  Each box is set on its own, as wide as its words need; the host arranges them, and the whole is made smaller where it is wider than its place.
+    member private this.Diagram(at: Path, node: Element, source, x: float, y: float, w: float, ink: Ink) : float =
+        let nodes = DiagramElement.nodes node |> Array.ofList
+        let links = DiagramElement.links node |> Array.ofList
+        let widest = max (size * 6.0) (min w (size * 18.0))
+        // one box at the origin: what it draws and how high it is; the source lines of its text stay, so a place in a diagram can be pointed at
+        let set (path: Path) (kid: Element) (width: float) (px: float) =
+            let setter = Setter(host, px, true)
+            let height = setter.Block(path, kid, source, 0.0, 0.0, width, ink, true)
+            setter.Boxes.ToArray(), height
+        // how far the longest row of words reaches
+        let longest (drawn: Box[]) =
+            let rows = Dictionary<float, struct (float * float)>()
+            for box in drawn do
+                match box with
+                | Box.Run r ->
+                    let right = r.X + width r.Face r.Size (r.Text.TrimEnd())
+                    match rows.TryGetValue r.Y with
+                    | true, struct (a, b) -> rows.[r.Y] <- struct (min a r.X, max b right)
+                    | _ -> rows.[r.Y] <- struct (r.X, right)
+                | _ -> ()
+            rows.Values |> Seq.fold (fun most (struct (a, b)) -> max most (b - a)) 0.0
+        let fitted (i: int, kid: Element) =
+            let path = child at i
+            let wide =
+                match Element.prop "width" kid with
+                | Num n when n > 0.0 -> min w n
+                // words alone say how wide their box is; what has columns or a table takes the room
+                | _ when kid.Kids |> List.forall (fun k -> k.Kind = Kind.Paragraph || k.Kind = Kind.Heading) ->
+                    let shape = Element.str "shape" kid
+                    let within = match shape with "ellipse" -> Math.Sqrt 0.5 | "diamond" -> 0.5 | _ -> 1.0
+                    let pad = Element.size "pad" (if kid.Kind = Kind.Box && shape <> "none" then size else 0.0) kid
+                    max (size * 6.0) ((longest (fst (set path kid widest size)) + 1.0 + 2.0 * pad) / within) |> min w
+                | _ -> widest
+            let drawn, height = set path kid wide size
+            drawn, struct (wide, height)
+        let parts = Array.map fitted nodes
+        let sizes = Array.map snd parts
+        match host.Arrange (Element.str "direction" node = "right") sizes [| for l in links -> struct (l.From, l.To) |] with
+        | ValueNone -> this.Blocks(at, DiagramElement.flat node, source, x, y, w, ink)
+        | ValueSome plan ->
+            let k = if plan.Width > w then w / plan.Width else 1.0
+            let left = x + (w - plan.Width * k) * 0.5
+            let place (p: Point) = { X = left + p.X * k; Y = y + p.Y * k }
+            let put (dx: float) (dy: float) (box: Box) = boxes.Add(mapped (fun p -> place { X = p.X + dx; Y = p.Y + dy }) k box)
+            // links first: boxes are over them
+            for way in plan.Ways do
+                if way.Length > 1 then boxes.Add(Arrow(Array.map place way, Ink.Muted))
+            parts |> Array.iteri (fun i (drawn, _) -> for box in drawn do put plan.At.[i].X plan.At.[i].Y box)
+            links
+            |> Array.iteri (fun i link ->
+                let way = plan.Ways.[i]
+                if way.Length > 1 && not link.Edge.Kids.IsEmpty then
+                    // the words of a link stand halfway along it, on a ground of their own
+                    let drawn, height = set (child at link.At) (Element.node Kind.Paragraph [] link.Edge.Kids) widest (size - 1.5)
+                    let long = longest drawn
+                    let middle =
+                        if way.Length % 2 = 1 then way.[way.Length / 2]
+                        else
+                            let a, b = way.[way.Length / 2 - 1], way.[way.Length / 2]
+                            { X = (a.X + b.X) * 0.5; Y = (a.Y + b.Y) * 0.5 }
+                    let dx, dy = middle.X - long * 0.5, middle.Y - height * 0.5
+                    put dx dy (Fill({ X = -3.0; Y = 0.0; W = long + 6.0; H = height }, Ink.Panel))
+                    for box in drawn do put dx dy box)
+            last <- -1
+            let bottom = y + plan.Height * k
+            cut bottom
+            bottom
 
     /// An object that is a block of its own, a chart: drawn where the host can, otherwise left as an object of the size the host says, or of a chart's shape.
     member private _.Drawn(at: Path, node: Element, x: float, y: float, w: float) : float =
@@ -608,6 +716,7 @@ type private Setter(host: Host, size: float) =
         | Kind.Columns -> this.Columns(at, node.Kids, source, x, y, w, ink)
         | Kind.Box -> this.Boxed(at, node, source, x, y, w, ink)
         | Kind.Chart -> this.Drawn(at, node, x, y, w)
+        | Kind.Diagram -> this.Diagram(at, node, source, x, y, w, ink)
         | Kind.Frame ->
             let number (name: string) (fallback: float) = match Element.prop name node with Num n -> n | _ -> fallback
             let left, top = number "x" 0.0, number "y" 0.0
@@ -651,14 +760,14 @@ type private Setter(host: Host, size: float) =
         // a kind of an application's own: what it holds
         | _ -> this.Blocks(at, node.Kids, source, x, y, w, ink)
 
-    member _.Boxes = boxes
+    member _.Boxes: ResizeArray<Box> = boxes
     member _.Cuts = cuts
     member _.Head = head
 
 /// Set one block of a document at a width and a size of text.  `first` is the block at the top, which has no space above a heading; `source` is the length of a line of the text the document was
 /// read from, where there is one.
 let block (host: Host) (size: float) (source: int -> int voption) (width: float) (first: bool) (node: Element) : Block =
-    let setter = Setter(host, size)
+    let setter = Setter(host, size, false)
     let height = setter.Block([], node, source, 0.0, 0.0, width, Ink.Body, first)
     let head = setter.Head
     let cuts = setter.Cuts |> Seq.distinct |> Seq.sort |> Array.ofSeq
