@@ -19,7 +19,7 @@ Issue: fsharp-wasm-core#33 (row 3 of `fsharp-wasm/docs/sdk-reorg.md`).  Steps 1 
 ## 2. Who uses which
 
 - **`Edit.History` (real undo over a tree): the workflow editor** (`Workflow.Editor/Model.fs`: `History.commit Doc.shape key op m.Items m.History`, real operations on its items) and its tests.
-- **`Edit.History` (as a log of whole states): the widget editor** (`WidgetEditor/Model.fs`): one `Replace([0], snapshot m, snapshot m')` per step, so each history entry holds **two complete snapshots of the model** (nodes, next id, selection, page) and the tree operations of `Edit` are not used for undo at all; the fold key is the only thing it takes from the library.  This is the snapshot log that `consolidation.md` lists as `Newsletter.Studio`'s undo (whose 53 checks were its characterisation); the newsletter repository is not in this session's checkout, so its use is not read here again.
+- **`Edit.History` (as a log of whole states): the widget editor** (`WidgetEditor/Model.fs`): one `Replace([0], snapshot m, snapshot m')` per step, so each history entry holds **two snapshots of the model** (nodes, next id, selection, page; the nodes are an immutable list, so they share what did not change, but **not the list cells in front of the changed element**: the cost of a step grows with the size of the page, measured below) and the tree operations of `Edit` are not used for undo at all; the fold key is the only thing it takes from the library.  This is the snapshot log that `consolidation.md` lists as `Newsletter.Studio`'s undo (whose 53 checks were its characterisation); the newsletter repository is not in this session's checkout, so its use is not read here again.
 - **`Graph.Timeline`: accounting** (`Planning.fs`: `Timeline.Do/Undo/Redo/Tape` for the plan of a company), **`Review`** (core: comments anchored to text, undo), **teach** (`Book.fs`: the records are a `Doc`, undo by `Timeline`), and the SCADA mining plant and the charts-live tests.  So the two histories are used by **different applications for the same job** (11 applications build on `Edit` per the catalogue, of which 2 use its `History`).
 - **Two more things called undo that are neither**: `Workflow.Process.Case.undo` (a fact of the case that takes the last one back: business history, stays its own) and the Plot demo's `Undo` (the last edit of a user; a demo).
 
@@ -27,7 +27,7 @@ Issue: fsharp-wasm-core#33 (row 3 of `fsharp-wasm/docs/sdk-reorg.md`).  Steps 1 
 
 From `Edit`: a **tree vocabulary** (`Move` with the off-by-one of `drop`, `Ops.insertAt`, `Many`), a **limit**, a fold rule that needs no label (`key`), a history of values that **are not a Doc** (the widget editor's snapshot).
 From `Timeline`: **actors** (whose undo is it), **remote steps** on the tape, the **chain per node**, patches that **travel** (so an undo is a message), the engine's report per step (`Flushed`).
-What neither has: a **limit in `Timeline`**, **folding by key in `Timeline`** (it folds by label), and a **named way for the widget editor to have structural undo** instead of snapshots (a snapshot per keystroke is the largest thing in the model).
+What neither has: a **limit in `Timeline`**, **folding by key in `Timeline`** (it folds by label), and a **named way for the widget editor to have structural undo** instead of snapshots (a snapshot per step costs in proportion to the size of the page).
 
 ## 4. The decision that is already taken, and the order of steps
 
@@ -51,3 +51,15 @@ It does share one shape with `Edit.History` (`Past`, `Future`, the present, a li
 - `Timeline`'s stacks are unbounded: a session of typing grows them; the limit of step 1 is not optional.
 - A snapshot log has no failing inverse; an operation log does (`Ops.apply` may be `Error`); the widget editor's move to operations must keep "undo never loses the document" (today `undo` returns `None` on a failing inverse; the `Timeline` form applies a patch that cannot fail by construction, but a *remote* step in between can make an inverse meaningless: `Timeline` already treats an undo as a new edit, so it applies).
 - Measured **before** any move (2027-01-01 not yet done): the bytes of 200 snapshot steps of the widget editor, and the time of `commit` + `undo` on the workflow editor's items, as the baseline for steps 3 and 4.
+
+## 7. Measured 2027-01-01: what 200 steps of the widget editor's undo log hold
+
+(ide session test, .NET 10, Release, `GC.GetTotalMemory(true)` of the model with the log minus the model with an empty log; 200 different `MoveTo` steps on a page of N labels and buttons)
+
+| page | the page itself | the log of 200 steps | per step |
+|---|---|---|---|
+| 6 elements | 1 040 bytes | 113 600 bytes | 568 bytes |
+| 50 elements | 7 432 bytes | 394 440 bytes | 1 972 bytes |
+| 200 elements | 28 976 bytes | 1 352 096 bytes | 6 760 bytes |
+
+So the log is 109 times the page for 6 elements, 53 times for 50 and 47 times for 200, and grows with the page: **not 400 complete copies** (an earlier sentence of this page and of gui's `widget-graph.md` said so: the nodes share what did not change), but every step copies the list cells in front of the changed element twice.  The baseline for step 3 of the order: a patch log holds the changed field (tens of bytes a step) whatever the page size; the number after the move goes next to this table.
