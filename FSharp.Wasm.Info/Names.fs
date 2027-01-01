@@ -31,7 +31,9 @@ let placed (document: Element) : (string * int list * Element) list =
                     if taken.Contains candidate then free (n + 1) else candidate
                 let unique = free 0
                 (unique, List.rev at, e) :: named, taken.Add unique
-        e.Kids |> List.indexed |> List.fold (fun state (i, kid) -> walk (i :: at) state kid) state
+        // what an embed shows is named in its own document
+        if e.Kind = Kind.Embed then state
+        else e.Kids |> List.indexed |> List.fold (fun state (i, kid) -> walk (i :: at) state kid) state
     walk [] ([], Set.empty) document |> fst |> List.rev
 
 /// Every named element by its name, in reading order.
@@ -51,10 +53,12 @@ let find (text: string) (document: Element) : Element option =
     | ValueSome(name, _) -> all document |> List.tryPick (fun (n, e) -> if n = name then Some e else None)
     | ValueNone -> None
 
-// the properties that point: a link anywhere, the data of a chart's series (a `color` of `#ff0000` is none)
-let private pointing (e: Element) =
+/// The properties of an element that point at a name: a link anywhere, the data of a chart's series, an edge's ends, an embed's target (a `color` of `#ff0000` is none).
+let pointing (e: Element) =
     if e.Kind = Kind.Series then [ "link"; "x"; "y"; "size"; "totals" ]
     elif e.Kind = Kind.Edge then [ "from"; "to" ]
+    // `of` of another document is not `#name`, so only one of this document is checked
+    elif e.Kind = Kind.Embed then [ "of" ]
     else [ "link" ]
 
 /// The references that point at nothing, each with the element that makes it, in reading order.

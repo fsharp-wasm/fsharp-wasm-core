@@ -292,6 +292,79 @@ module Eval =
             (match args with
              | [ x ] -> (match truth (eval env at x) with Ok b -> Logical (not b) | Error k -> Err k)
              | _ -> Err WrongType)
+        // ---- text: as a spreadsheet has them, in the invariant culture; a list of cells is read only where the function takes one (TEXTJOIN) ----
+        | "UPPER" | "LOWER" | "TRIM" | "LEN" ->
+            (match args with
+             | [ x ] ->
+                (match eval env at x with
+                 | Err k -> Err k
+                 | v ->
+                    let t = Value.toText v
+                    match name with
+                    | "UPPER" -> Text (t.ToUpperInvariant())
+                    | "LOWER" -> Text (t.ToLowerInvariant())
+                    // a spreadsheet's TRIM also leaves one space between words
+                    | "TRIM" -> Text (String.concat " " (t.Split(' ') |> Array.filter (fun w -> w <> "") |> List.ofArray))
+                    | _ -> Number (float t.Length))
+             | _ -> Err WrongType)
+        | "LEFT" | "RIGHT" ->
+            (match args with
+             | [ x ] | [ x; _ ] ->
+                let count = match args with [ _; n ] -> asNumber (eval env at n) | _ -> Ok 1.0
+                (match eval env at x, count with
+                 | Err k, _ | _, Error k -> Err k
+                 | v, Ok n ->
+                    if n < 0.0 then Err BadNumber
+                    else
+                        let t = Value.toText v
+                        let k = min (int (System.Math.Floor n)) t.Length
+                        Text (if name = "LEFT" then t.Substring(0, k) else t.Substring(t.Length - k)))
+             | _ -> Err WrongType)
+        | "MID" ->
+            (match args with
+             | [ x; start; len ] ->
+                (match eval env at x, asNumber (eval env at start), asNumber (eval env at len) with
+                 | Err k, _, _ | _, Error k, _ | _, _, Error k -> Err k
+                 | v, Ok first, Ok n ->
+                    if first < 1.0 || n < 0.0 then Err BadNumber
+                    else
+                        let t = Value.toText v
+                        let from = int (System.Math.Floor first) - 1
+                        Text (if from >= t.Length then "" else t.Substring(from, min (int (System.Math.Floor n)) (t.Length - from))))
+             | _ -> Err WrongType)
+        | "SUBSTITUTE" ->
+            (match args with
+             | [ x; oldText; newText ] ->
+                (match eval env at x, eval env at oldText, eval env at newText with
+                 | Err k, _, _ | _, Err k, _ | _, _, Err k -> Err k
+                 | v, o, n -> let t = Value.toText v in let o' = Value.toText o in Text (if o' = "" then t else t.Replace(o', Value.toText n)))
+             | _ -> Err WrongType)
+        | "FIND" | "CONTAINS" ->
+            // FIND(part, text) is the place of the part in the text, from 1; CONTAINS(text, part) is whether it is there
+            (match args with
+             | [ a; b ] ->
+                (match eval env at a, eval env at b with
+                 | Err k, _ | _, Err k -> Err k
+                 | x, y ->
+                    let part, whole = if name = "FIND" then Value.toText x, Value.toText y else Value.toText y, Value.toText x
+                    let place = whole.IndexOf(part, System.StringComparison.Ordinal)
+                    if name = "FIND" then (if place < 0 then Err WrongType else Number (float (place + 1))) else Logical (place >= 0))
+             | _ -> Err WrongType)
+        | "TEXTJOIN" ->
+            // TEXTJOIN(delimiter, ignore empty, text or range, ...)
+            (match args with
+             | delimiter :: skip :: rest when not rest.IsEmpty ->
+                (match eval env at delimiter, truth (eval env at skip) with
+                 | Err k, _ -> Err k
+                 | _, Error k -> Err k
+                 | d, Ok ignoreEmpty ->
+                    let parts = rest |> List.collect (fun a -> match a with Range (p, q) -> List.ofArray (expand env p q) | _ -> [ eval env at a ])
+                    (match parts |> List.tryPick (fun v -> match v with Err k -> Some k | _ -> None) with
+                     | Some k -> Err k
+                     | None ->
+                        let texts = parts |> List.map Value.toText |> List.filter (fun t -> not ignoreEmpty || t <> "")
+                        Text (String.concat (Value.toText d) texts)))
+             | _ -> Err WrongType)
         | "CONCAT" ->
             let parts = args |> List.collect (fun a -> match a with Range (x, y) -> List.ofArray (expand env x y) | _ -> [ eval env at a ])
             (match parts |> List.tryPick (fun v -> match v with Err k -> Some k | _ -> None) with

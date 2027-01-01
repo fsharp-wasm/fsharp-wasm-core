@@ -21,6 +21,7 @@
     <Compile Include="Element.fs" />
     <Compile Include="DiagramElement.fs" />
     <Compile Include="Names.fs" />
+    <Compile Include="EmbedElement.fs" />
     <Compile Include="Template.fs" />
     <Compile Include="Flow.fs" />
     <Compile Include="Info.fs" />

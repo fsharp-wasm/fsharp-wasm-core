@@ -25,6 +25,7 @@
     <Compile Include="PdfTemplate.fs" />
     <Compile Include="Reviews.fs" />
     <Compile Include="DocxWrite.fs" />
+    <Compile Include="HtmlWrite.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
@@ -32,5 +33,6 @@
     <ProjectReference Include="../FSharp.Wasm.Info.Markdown/FSharp.Wasm.Info.Markdown.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Ui/FSharp.Wasm.Ui.fsproj" />
   </ItemGroup>
 </Project>
