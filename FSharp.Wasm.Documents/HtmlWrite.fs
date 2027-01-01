@@ -110,6 +110,7 @@ let rec private block (ids: Map<string, string>) (e: Element) : Node list =
             el "div" (style [ "flex-grow", Atom.toText (Num share) ]) (block ids kid)
         [ el "div" [ "class", "columns" ] (List.map column e.Kids) ]
     | Kind.Box -> [ boxed ids e ]
+    | Kind.Diagram -> all (DiagramElement.flat e)
     | Kind.Rule when Element.str "set" e = "space" -> [ el "p" [] [ el "br" [] [] ] ]
     | Kind.Rule when Element.str "set" e = "sign" -> [ el "div" [ "class", "sign" ] (inlines e.Kids) ]
     | Kind.Rule -> [ el "hr" [] [] ]
