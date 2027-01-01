@@ -30,6 +30,8 @@ type Layer<'s> = { Name: string; Open: Credential -> 's -> Step<'s> }
 
 The layers of an application are a list, opened in order; the first that does not open decides what is shown.  Which role reads which compartment stays data of the application (`Policy<'r, 'c>`, `Teach.Roles`).  Another layer (a tenant, a second factor) is another entry of the list.
 
+In the place model ([navigation.md](navigation.md), #61) a compartment is what locks a **drawer**: a node that is entered.  The guard checks the right when a place is entered and shows a drawer that does not open as locked, in words, not hidden without a trace; what enforces it stays the key (design, 2027-01-01).
+
 What a credential from the gate does to the accounts of a device: **sign in** where an account of that name is, **found** the school with it (as its first role) where the device holds none, and otherwise **show the form**.
 
 ## What the gate cannot do
