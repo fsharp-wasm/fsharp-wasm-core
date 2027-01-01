@@ -63,3 +63,9 @@ It does share one shape with `Edit.History` (`Past`, `Future`, the present, a li
 | 200 elements | 28 976 bytes | 1 352 096 bytes | 6 760 bytes |
 
 So the log is 109 times the page for 6 elements, 53 times for 50 and 47 times for 200, and grows with the page: **not 400 complete copies** (an earlier sentence of this page and of gui's `widget-graph.md` said so: the nodes share what did not change), but every step copies the list cells in front of the changed element twice.  The baseline for step 3 of the order: a patch log holds the changed field (tens of bytes a step) whatever the page size; the number after the move goes next to this table.
+
+## 8. Done 2027-01-01: the widget editor's log is a Timeline (ide bec876c)
+
+The editor's model lost its `History<Snapshot>` (it has `CanUndo` and `CanRedo`); the host holds a `Graph.Timeline` over a document (`Page.historyRoot`: the elements with ids, the next id, the selection), each change of the elements is `Do`/`Extend` with `Info.updateIn` (core 9eab870), the limit is 200 (the first consumer of `Timeline.Limit`).  The 105 checks of the session test pass unchanged.  200 steps hold (patches, inverses and tape): **603 / 708 / 1054 bytes a step** for pages of 6 / 50 / 200 elements, against 568 / 1972 / 6760 of the snapshot log (section 7): 6 % more for the small page, 2.8 and 6.4 times less for the others.
+Found on the way: the selection is not part of the document's changes, so a document that is written only when the elements change gives a stale selection back on undo (two checks failed): the host brings the selection into the document, outside the log, before it writes a step.  And: the tape keeps every step and has no limit (only the undo has): a long session grows it; `Persist.Journal` could drop what nobody reads.
+`Edit.History` now has one user: the workflow editor (step 3 of the order above).
