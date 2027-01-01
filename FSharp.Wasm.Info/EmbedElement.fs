@@ -18,6 +18,23 @@ let target (embed: Element) : struct (string * string) =
     | -1 -> struct (text, "")
     | at -> struct (text.Substring(0, at), text.Substring(at + 1))
 
+/// A reference of an expanded document as the document it points into ("" for the expanded one) and the `#name!part` in it (`Names.reference`).
+let split (reference: string) : struct (string * string) =
+    match reference.IndexOf '#' with
+    | -1 -> struct ("", reference)
+    | at -> struct (reference.Substring(0, at), reference.Substring at)
+
+/// What came from another document says so where it points (`#data!A2:A13` becomes `key#data!A2:A13`), or it would be looked up in the one it is shown in.  A diagram's links are between its own boxes.
+let private from (doc: string) (e: Element) : (string * Atom) list =
+    if e.Kind = Kind.Edge then e.Props
+    else
+        let pointing = Names.pointing e
+        e.Props
+        |> List.map (fun (name, value) ->
+            match value with
+            | Text text when text.StartsWith "#" && List.contains name pointing -> name, Text(doc + text)
+            | _ -> name, value)
+
 /// What a name stands for, each block with its place: a heading is its section, no name is the whole document without its front matter.
 let private part (name: string) (source: Element) : (int list * Element) list =
     if name = "" then
@@ -51,7 +68,7 @@ let expand (resolve: Resolve) (key: string) (document: Element) : Element =
         let kids =
             if e.Kind = Kind.Embed then shown doc root inside at e
             else e.Kids |> List.mapi (fun i kid -> walk doc root inside (at @ [ i ]) copied kid)
-        { e with Kids = kids; Origin = (if copied then ValueNone else e.Origin) }
+        { e with Kids = kids; Props = (if doc = key then e.Props else from doc e); Origin = (if copied then ValueNone else e.Origin) }
 
     and shown (doc: string) (root: Element) (inside: Set<string * string>) (at: int list) (embed: Element) : Element list =
         let struct (other, name) = target embed

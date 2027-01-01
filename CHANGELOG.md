@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- 2027-01-01: `EmbedElement.expand`: a reference in what came from another document names that document (`key#name`), so it is not looked up in the one it is shown in; `EmbedElement.split` takes it apart (fsharp-wasm-core#59).
+
 ## [0.2.9-preview] - 2027-01-01
 
 ### Added
