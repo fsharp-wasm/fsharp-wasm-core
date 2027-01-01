@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.9-preview] - 2027-01-01
+
 ### Added
 - 2027-01-01: embeds (`Kind.Embed`, `FSharp.Wasm.Info.EmbedElement`): a document holds the name of another, or of a section of one, and `expand` shows it, to an end where they embed each other (fsharp-wasm#83).
 - 2027-01-01: `FSharp.Wasm.Elmish`: the one Elmish loop without a view: `Program` (pure `Update`), `Cmd` (`Emit`, `After`, `Call`, `Run`, with `map`, `flatten`, `asked`), keyed `Sub` (`diff`, `map`), `Program.step` under no host (docs/elmish.md). First consumers to follow: `FSharp.Gui.Host`, `FSharp.Graphics.Tea`, `Browser.Elmish`.
