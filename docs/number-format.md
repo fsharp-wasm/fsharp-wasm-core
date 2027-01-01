@@ -66,6 +66,14 @@ module Format =
 
 `Ui.Num.fmt` (CSS values: a machine format, not a text for people); `Charts.Axis.format` (dates); `Money`'s exact digit writer stays the only path for money (no float), the new `amount` is for values that are floats by nature (a forecast, a sum of cents that is off in the last digits).
 
-## 6. Not measured
+## 6. Measured 2027-01-01
 
-Everything in section 2 is **read, not run**: the differences in thresholds (for example whether `999 950` is `1M` in 6 and `999.95k` in 5) are predictions until step 1 of the order prints them.
+`fsharp-wasm-graphics/tests/FSharp.Graphics.FormatTests` (a console program: 22 values through 17 ways of writing them, then 17 claims of this page; .NET 10, against the local feed): **17 claims, 0 wrong** after the test corrected its own first draft (a claim about `-0.004` was wrong for `Forecast Percent` and `Plot.Fmt.value`, which show `-0.004` as `-0.4%` and `-0.004`: they keep three decimals or scale by 100; at `-0.0004` every one of them writes no minus).  So the three rules of section 2 are measured, and the table printed what the prediction did not have:
+
+1. **Infinity is written as garbage by six of the nine** (NaN by five): `Frame.amount` and `Forecast` print the saturated integer (`92,233,720,368,547,758.07`, `9,223,372,036,854,775,807`); `Charts.grouped` the same in thin spaces; `Figures.money` `214748364.7M`; `Charts.tick` `∞G`; `Plot.Fmt.percent` `NaN%` and `∞%`.  Only `Frame.amount` (NaN: a dash), `Charts.fixedPoint` (`NaN`, `∞`) and `Plot.Fmt.value` (a dash, `∞`) say what it is.  `Forecast Money` writes NaN as `0` (a cast of NaN to an integer: **what it gives is the platform's**), `Scada.fmt` too.
+2. **`Scada.fmt 1` overflows**: `Scada.fmt 1 1.0e9` is `214748364.7` (the value goes through `int`: anything above 2 147 483 647 / 10 is wrong, above 2 147 483 647 with `fmt 0`).  A defect of the SCADA gauge, found by the table; it is fixed by the merge (the union takes `Charts.fixedPoint`'s `floor` in floating point), and a test for it goes in with the SCADA move.
+3. **The abbreviations disagree at the edge**: 999 999.5 is `1M` (`Figures.money`), `1 000 000` (`Plot.Fmt.value`: under 10⁶ it groups, and the rounded value is 10⁶) and `1000k` (`Charts.tick` with a step of 1000).  A million must be `1M` everywhere, or `1 000 000` everywhere; the merge decides it once.  `Figures.money` has no `G` (`1000M`), `Plot.Fmt.value` does.
+4. `Forecast Percent` of a value that is already a percent is wrong by design (it takes a fraction: `12.5` is `1,250.0%`): its callers know; not a defect.
+5. Rounding `12.5`: `13` in every formatter but `Scada.fmt 0` (`12`); as predicted.
+
+The merge (section 3) therefore has a fourth item beyond the three differences: **one rule for a value that is not finite**, chosen by `Format` and not by whoever has a cast.
