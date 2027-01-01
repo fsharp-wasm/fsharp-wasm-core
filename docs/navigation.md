@@ -6,7 +6,7 @@ power tool, without a screen that is overloaded.*  "Exists" below was read from 
 
 ## The one sentence
 
-**There is one graph, the data graph, and its ids are the spine; navigation, workflow and status are typed views of it, not further graphs that hold copies.**
+**There is one graph, the data graph, and its ids are the spine *inside a document*; navigation, workflow and status are typed views of it, not further graphs that hold copies.**  Across documents, and in anything saved or sent, a thing is named by its **Store key and its name** (node ids are local to one `Doc` and do not survive a reload of a text format: the plan editor keeps Markdown); ids are for what is live or persisted as a `Doc`.
 
 | View | What it answers | Where it lives | Exists |
 |---|---|---|---|
@@ -23,11 +23,14 @@ reference), and a **place** as state.
 
 ## The place
 
-A **place** is a path of ids: `[ workspace; plan; "2027"; cell B7 ]`.  It lives in the application's model (and in the address bar and the browser's history where the host has them), never in a widget.
+A **place** is a path of **steps**, and says **where the focus is**: `[ workspace; plan; "2027"; cell B7 ]`.  It lives in the application's model (and in the address bar and the browser's history where the host has them), never in a widget.
 
-- `enter id` pushes, `leave` pops, `jump path` replaces; a history (back and forward) is a list of places; a place can be saved and sent (a link).
-- The **same** place drives: the breadcrumb (a path of names, each one a way out), the screen reader ("Accounting, 2027, cell B7, level 3 of 4"), the window title, the **back** key and gesture, and which areas are open.
-- A place is checked against the data: an id that is gone (a deleted row) shows where the path broke and the nearest place that exists, not an empty screen.
+- **A step is a node in its parent** (an embed, a row, a cell), **not the target it leads to**: the same document embedded twice is two different steps, and back returns to the one you came from.  A step is `Node of id` (an id local to the document that the previous step opened, so across documents the step is `(Store key, node)`) or **`Range of axis * lo * hi`** (a zoomed range of a chart or a grid axis: a range is not an id).
+- **Ranges coalesce**: while a gesture goes on (wheel ticks, a drag) the top `Range` step is *replaced*, not pushed, so that back returns to where the zoom began and not to the last tick; entering a node pushes.
+- `enter step` pushes, `leave` pops, `jump path` replaces; a history (back and forward) is a list of places.
+- **A link** (a place that is saved or sent) is written with **keys and names** (`plans/rollout › timeline › week`), never with ids, and is resolved against the data when it is opened.
+- The place drives: the breadcrumb (a path of names, each one a way out), the screen reader ("Accounting, 2027, cell B7, level 3 of 4"), the window title and the **back** key and gesture.  It does **not** say which areas are open: columns, split views and inline embeds show several at once, and what is shown comes from the data and from view state (scroll, selection: the parent's, as in `composition.md`).
+- A place is checked against the data: a step that is gone (a deleted row) shows where the path broke and the nearest place that exists, not an empty screen.
 - **Entering is the continuous case of zooming**: a chart that you zoom into, a grid cell that you open into its sub-grid, a card that opens into a week are one gesture at different sizes; the level
   of detail is the depth.  The transition is an animation on the one clock (graphics#29), which is what makes it feel like flying and not like a page load; without the clock it is a cut, and that is
   allowed (reduced motion).
@@ -59,8 +62,8 @@ The accounting grid's rows and columns are the same model: folding a group is **
 
 ## What to build, in this order, each with its first consumers (AGENTS.md 14)
 
-1. **Core: `Place`** (an id path, enter/leave/jump, history, validity against the data; a link form).  No geometry.  Consumers: the accounting workbench (its tabs are places), the document editor.
-2. **GUI: ids scoped per area** (`composition.md`, gui#20): a place is only as good as its ids.  This is the prerequisite of 3 and 4.
+1. **Core: `Place`** (steps, enter/leave/jump, history, coalescing ranges, validity against the data, the link form by key and name).  No geometry and no GUI: it does not wait for 2 and can go beside core#59.  Consumers: the accounting workbench (its tabs are places), the document editor.
+2. **GUI: ids scoped per area** (`composition.md`, gui#20): what the screen reader and the focus follow is only as good as its ids.  This is the prerequisite of 3 and 4 (not of 1).
 3. **GUI: `Tree` takes a `Mode`** (tree, drop-down, drill-down, breadcrumb + list, columns), the host picks by room and input.  Consumers: the school application's lists (drill-down on a phone) and the accounting grid.
 4. **GUI `Shell`: a place instead of a flat page**: the bar, the tabs and the drawer show the path; the screen reader speaks it.
 5. **Scene graph: a layer as a widget**: the layer is an area (`composition.md`), entering it is `enter`.
@@ -71,3 +74,7 @@ The accounting grid's rows and columns are the same model: folding a group is **
 - Before you write a list, tree, menu, breadcrumb or "back": `find.mjs navigate place path tree mode` (AGENTS.md 18), and use or extend these; a screen with its own navigation logic is a finding.
 - A new screen says which place it is, what it can enter and how one leaves it, in its first commit message.
 - Measure what a person needs on a phone, read the screenshots at phone width (AGENTS.md 15), and keep the expert path: keys for everything that the pointer does.
+
+## Reviewed, and what was corrected (2027-01-01)
+
+The document editor session read this against `composition.md` and found: the cycle guard of an embed is **the path** (do not expand a target already on it; entering stays allowed), not `Graph.Engine`, which gives every cell of a cycle the cycle's value and would empty both documents (fixed there, 763b7ce); a step is the node in its parent and not the target; across documents a step carries the Store key; saved and sent links go by key and name, not by id; a range is not an id (now a step of its own, coalesced); one place cannot say which areas are open (it says where the focus is).  Still open, and to be decided before `area` of gui#20: a child's `Program.Update` has no way to hand an edit to the target's `Doc`: the decision proposed by the coordinator is that **the update stays pure and the edit travels out as data** (an `Edit` operation addressed to the target's key) through the lift to the parent, which owns the documents and is the one writer.
