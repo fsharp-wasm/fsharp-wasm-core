@@ -327,6 +327,7 @@ module PdfWrite =
         for box in sheet.Boxes do
             match box with
             | Flow.Shape(segments, paint) -> shape segments paint
+            | Flow.Figure(form, r, paint) -> shape (Flow.outline form r) paint
             | Flow.Fill(r, ink) -> fill ink r.X r.Y r.W r.H
             // a turned text is the label of a drawing: neither underlined nor a link
             | Flow.Box.Run r when r.Angle <> 0.0 ->

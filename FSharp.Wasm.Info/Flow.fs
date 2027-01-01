@@ -41,6 +41,43 @@ type Segment =
     | CurveTo of first: Point * second: Point * upTo: Point
     | Close
 
+/// The form of a box: a writer that has it draws it with its own means (a scene, SVG), one that draws paths takes `outline`.
+[<RequireQualifiedAccess>]
+type Form =
+    | Rectangle of radius: float
+    | Ellipse
+    | Diamond
+
+/// The path around a form in `r`.
+let outline (form: Form) (r: Rect) : Segment[] =
+    let at (x: float) (y: float) = { X = r.X + r.W * x; Y = r.Y + r.H * y }
+    match form with
+    | Form.Ellipse ->
+        // a quarter of it as one cubic: how far its handles stand, in halves of a side
+        let k = 0.5 * 0.5523
+        [| MoveTo(at 1.0 0.5)
+           CurveTo(at 1.0 (0.5 + k), at (0.5 + k) 1.0, at 0.5 1.0)
+           CurveTo(at (0.5 - k) 1.0, at 0.0 (0.5 + k), at 0.0 0.5)
+           CurveTo(at 0.0 (0.5 - k), at (0.5 - k) 0.0, at 0.5 0.0)
+           CurveTo(at (0.5 + k) 0.0, at 1.0 (0.5 - k), at 1.0 0.5)
+           Close |]
+    | Form.Diamond -> [| MoveTo(at 0.5 0.0); LineTo(at 1.0 0.5); LineTo(at 0.5 1.0); LineTo(at 0.0 0.5); Close |]
+    | Form.Rectangle c when c > 0.0 ->
+        let k = c * 0.4477
+        let x0, y0, x1, y1 = r.X, r.Y, r.X + r.W, r.Y + r.H
+        let p (x: float) (y: float) = { X = x; Y = y }
+        [| MoveTo(p (x0 + c) y0)
+           LineTo(p (x1 - c) y0)
+           CurveTo(p (x1 - k) y0, p x1 (y0 + k), p x1 (y0 + c))
+           LineTo(p x1 (y1 - c))
+           CurveTo(p x1 (y1 - k), p (x1 - k) y1, p (x1 - c) y1)
+           LineTo(p (x0 + c) y1)
+           CurveTo(p (x0 + k) y1, p x0 (y1 - k), p x0 (y1 - c))
+           LineTo(p x0 (y0 + c))
+           CurveTo(p x0 (y0 + k), p (x0 + k) y0, p (x0 + c) y0)
+           Close |]
+    | Form.Rectangle _ -> [| MoveTo(at 0.0 0.0); LineTo(at 1.0 0.0); LineTo(at 1.0 1.0); LineTo(at 0.0 1.0); Close |]
+
 [<Struct>]
 type Paint = { Fill: Ink voption; Stroke: Ink voption; Width: float }
 
@@ -71,6 +108,8 @@ type Box =
     | Object of Rect * element: Element * from: Source
     /// An outline, filled, stroked or both: what a drawing is made of beside runs and fills.
     | Shape of Segment[] * Paint
+    /// The outline of a box.
+    | Figure of Form * Rect * Paint
 
 /// What a layout is handed: `Advances face size text` is the distance of each unit of the text from its start (one longer than the text), `Size` the natural size of an object that is there,
 /// `Draw` the boxes of an object (a chart) at a width and a height, from its own top left corner, where whoever lays out can draw it; otherwise it stays an `Object`.
@@ -91,6 +130,7 @@ let bounds (box: Box) : struct (float * float) =
     match box with
     | Box.Run r -> struct (r.Y, r.Y + r.H)
     | Fill(r, _)
+    | Figure(_, r, _)
     | Object(r, _, _) -> struct (r.Y, r.Y + r.H)
     | Shape(segments, _) ->
         let ys = [ for s in segments do for p in points s -> p.Y ]
@@ -103,6 +143,7 @@ let move (dx: float) (dy: float) (box: Box) : Box =
     match box with
     | Box.Run r -> Box.Run { r with X = r.X + dx; Y = r.Y + dy }
     | Fill(r, ink) -> Fill(rect r, ink)
+    | Figure(form, r, paint) -> Figure(form, rect r, paint)
     | Object(r, e, from) -> Object(rect r, e, from)
     | Shape(segments, paint) ->
         let moved =
@@ -189,37 +230,6 @@ let private splitLabel (runs: Piece list) : Piece list * Piece list =
                 List.rev ({ piece with Text = piece.Text.Substring(0, at) } :: before), value :: after
     split [] runs
 
-/// The outline of a box in `r`: a rectangle, one with rounded corners, an ellipse or a diamond.
-let private outline (shape: string) (r: Rect) : Segment[] =
-    let at (x: float) (y: float) = { X = r.X + r.W * x; Y = r.Y + r.H * y }
-    match shape with
-    | "ellipse" ->
-        // a quarter of it as one cubic: how far its handles stand, in halves of a side
-        let k = 0.5 * 0.5523
-        [| MoveTo(at 1.0 0.5)
-           CurveTo(at 1.0 (0.5 + k), at (0.5 + k) 1.0, at 0.5 1.0)
-           CurveTo(at (0.5 - k) 1.0, at 0.0 (0.5 + k), at 0.0 0.5)
-           CurveTo(at 0.0 (0.5 - k), at (0.5 - k) 0.0, at 0.5 0.0)
-           CurveTo(at (0.5 + k) 0.0, at 1.0 (0.5 - k), at 1.0 0.5)
-           Close |]
-    | "diamond" -> [| MoveTo(at 0.5 0.0); LineTo(at 1.0 0.5); LineTo(at 0.5 1.0); LineTo(at 0.0 0.5); Close |]
-    | "round" ->
-        let c = min 8.0 (min r.W r.H * 0.5)
-        let k = c * 0.4477
-        let x0, y0, x1, y1 = r.X, r.Y, r.X + r.W, r.Y + r.H
-        let p (x: float) (y: float) = { X = x; Y = y }
-        [| MoveTo(p (x0 + c) y0)
-           LineTo(p (x1 - c) y0)
-           CurveTo(p (x1 - k) y0, p x1 (y0 + k), p x1 (y0 + c))
-           LineTo(p x1 (y1 - c))
-           CurveTo(p x1 (y1 - k), p (x1 - k) y1, p (x1 - c) y1)
-           LineTo(p (x0 + c) y1)
-           CurveTo(p (x0 + k) y1, p x0 (y1 - k), p x0 (y1 - c))
-           LineTo(p x0 (y0 + c))
-           CurveTo(p x0 (y0 + k), p (x0 + k) y0, p (x0 + c) y0)
-           Close |]
-    | _ -> [| MoveTo(at 0.0 0.0); LineTo(at 1.0 0.0); LineTo(at 1.0 1.0); LineTo(at 0.0 1.0); Close |]
-
 /// The state of setting one block.
 type private Setter(host: Host, size: float) =
     let boxes = ResizeArray<Box>()
@@ -260,6 +270,7 @@ type private Setter(host: Host, size: float) =
                 | Box.Run r -> reaches r.Y (r.X + width r.Face r.Size (r.Text.TrimEnd()))
                 | Object(r, _, _) -> reaches r.Y (r.X + r.W)
                 | Fill _
+                | Figure _
                 | Shape _ -> ()
             let shift (y: float) = max 0.0 (x + w - reach.[y]) * share
             for i in from .. boxes.Count - 1 do
@@ -267,6 +278,7 @@ type private Setter(host: Host, size: float) =
                 | Box.Run r -> boxes.[i] <- Box.Run { r with X = r.X + shift r.Y }
                 | Object(r, e, source) -> boxes.[i] <- Object({ r with X = r.X + shift r.Y }, e, source)
                 | Fill _
+                | Figure _
                 | Shape _ -> ()
             last <- -1
 
@@ -505,7 +517,8 @@ type private Setter(host: Host, size: float) =
         let pad = Element.size "pad" (if framed then size else 0.0) node
         let wide = max size (w * within - 2.0 * pad)
         let frame = boxes.Count
-        if framed then boxes.Add(Shape([||], { Fill = ValueNone; Stroke = ValueNone; Width = 0.0 }))
+        // its place is taken now, so that it is drawn under what it holds, whose height is not known yet
+        if framed then boxes.Add(Figure(Form.Rectangle 0.0, { X = x; Y = y; W = w; H = 0.0 }, { Fill = ValueNone; Stroke = ValueNone; Width = 0.0 }))
         let from = boxes.Count
         let outer = cutting
         if framed then cutting <- false
@@ -522,7 +535,13 @@ type private Setter(host: Host, size: float) =
                 match Element.color "stroke" node with
                 | ValueSome c -> ValueSome(Ink.Rgb c)
                 | ValueNone -> if fill.IsSome then ValueNone else ValueSome Ink.Line
-            boxes.[frame] <- Shape(outline shape { X = x; Y = y; W = w; H = high }, { Fill = fill; Stroke = stroke; Width = Element.size "line" 1.0 node })
+            let form =
+                match shape with
+                | "ellipse" -> Form.Ellipse
+                | "diamond" -> Form.Diamond
+                | "round" -> Form.Rectangle(min 8.0 (min w high * 0.5))
+                | _ -> Form.Rectangle 0.0
+            boxes.[frame] <- Figure(form, { X = x; Y = y; W = w; H = high }, { Fill = fill; Stroke = stroke; Width = Element.size "line" 1.0 node })
         last <- -1
         cutting <- outer
         cut (y + high)

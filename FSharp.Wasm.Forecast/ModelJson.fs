@@ -21,11 +21,14 @@ module ModelJson =
     let private scenario (s: Scenario) : Json =
         JObj [ "name", JStr s.Name; "overrides", JArr [ for (code, v) in s.Overrides -> JArr [ JStr code; series v ] ] ]
 
+    let private actual (a: Actual) : Json = JArr [ JStr a.Code; JNum(float a.Year); JNum(float a.Month); JNum a.Value ]
+
     let toJson (m: Model) : Json =
         JObj [ "forecast", JNum 1.0
                "name", JStr m.Name; "startYear", JNum(float m.StartYear); "startMonth", JNum(float m.StartMonth); "months", JNum(float m.Months)
                "rows", JArr [ for r in m.Rows -> row r ]
-               "scenarios", JArr [ for s in m.Scenarios -> scenario s ] ]
+               "scenarios", JArr [ for s in m.Scenarios -> scenario s ]
+               "actuals", JArr [ for a in m.Actuals -> actual a ] ]
 
     let encode (m: Model) : string = Json.stringify (toJson m)
 
@@ -87,6 +90,20 @@ module ModelJson =
         | Some name, Some overrides -> Some { Name = name; Overrides = overrides }
         | _ -> None
 
+    let private readActual (j: Json) : Actual option =
+        match j with
+        | JArr [ JStr code; year; month; JNum value ] ->
+            match whole year, whole month with
+            | Some y, Some m when m >= 1 && m <= 12 -> Some { Code = code; Year = y; Month = m; Value = value }
+            | _ -> None
+        | _ -> None
+
+    /// None saved is none known; what is there and cannot be read is refused.
+    let private actuals (j: Json) : Result<Actual[], string> =
+        match Json.field "actuals" j with
+        | None -> Ok [||]
+        | Some _ -> need "actuals" (every readActual) j
+
     /// The model of a JSON value, if it is one and it is sound (`Validate.model`).
     let ofJson (j: Json) : Result<Model, string> =
         need "forecast" (whole >> Option.filter ((=) 1)) j
@@ -102,9 +119,11 @@ module ModelJson =
                         |> Result.bind (fun rows ->
                             need "scenarios" (every readScenario) j
                             |> Result.bind (fun scenarios ->
-                                let m = { Name = name; StartYear = year; StartMonth = month; Months = months; Rows = rows; Scenarios = scenarios }
-                                match Validate.model m with
-                                | [||] -> Ok m
-                                | problems -> Error problems.[0]))))))
+                                actuals j
+                                |> Result.bind (fun known ->
+                                    let m = { Name = name; StartYear = year; StartMonth = month; Months = months; Rows = rows; Scenarios = scenarios; Actuals = known }
+                                    match Validate.model m with
+                                    | [||] -> Ok m
+                                    | problems -> Error problems.[0])))))))
 
     let decode (text: string) : Result<Model, string> = Json.parse text |> Result.bind ofJson
