@@ -13,6 +13,7 @@ All notable changes to this project are documented here.
 - 2027-01-01: `FSharp.Wasm.Elmish` is **packed from this release** (0.2.9 had it in the tree with `IsPackable=false`, no consumer yet): its first consumer is the accounting page, through `FSharp.Gui.Host.ofCore` (fsharp-wasm-core#32).
 
 ### Added
+- 2027-01-01: `Graph.Timeline.Limit`: how many steps of an actor can be undone (the oldest are forgotten, the tape keeps all); typing folded by `Extend` under one label is the fold that `Edit.History` does by key (tested). First consumer: `Review` (200). Step 1 of the merge of the two histories (docs/histories.md).
 - 2027-01-01: `FSharp.Wasm.Edit.Editor`: a multi-line editor without a widget (docs/edit.md): undo and redo, `Command`s as data (keys, find and replace, move and double lines, marks around a selection, cut), Up and Down by the rows a view names.
 
 ### Fixed

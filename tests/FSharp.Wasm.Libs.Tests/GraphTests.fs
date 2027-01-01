@@ -690,4 +690,57 @@ let snapshots =
                 Expect.equal (shot a.Snapshot) (shot b.Snapshot) "the same snapshot on both"
     ]
 
-let suites = [ engine; doc; timeline; hybridClock; convergence; snapshots ]
+let timelineLimit =
+    testList "Graph.Timeline limit" [
+        testCase "a limit forgets the oldest steps to undo and keeps every step on the tape" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            t.Limit <- 3
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 0.0)) |> ignore
+            for i in 1 .. 5 do t.Do("set", fun tx -> tx.Set(id, "x", Num (float i))) |> ignore
+            Expect.equal t.Tape.Length 6 "the tape has all six steps"
+            let mutable undone = 0
+            while (t.Undo()).IsSome do undone <- undone + 1
+            Expect.equal undone 3 "three steps can be undone"
+            Expect.equal (d.Get(id, "x")) (Num 2.0) "back to what it was before the last three, no further"
+            Expect.isFalse t.CanUndo "nothing more"
+        testCase "redo still works after the limit, and a step after an undo is counted in the limit" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            t.Limit <- 2
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 0.0)) |> ignore
+            t.Do("a", fun tx -> tx.Set(id, "x", Num 1.0)) |> ignore
+            t.Do("b", fun tx -> tx.Set(id, "x", Num 2.0)) |> ignore
+            t.Undo() |> ignore
+            t.Redo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Num 2.0) "redone"
+            t.Undo() |> ignore
+            t.Undo() |> ignore
+            Expect.isFalse t.CanUndo "two steps were all it kept"
+            Expect.equal (d.Get(id, "x")) (Num 0.0) "the first two of three undone"
+        testCase "letters typed under one label are one step to undo, as Edit.History folds a Replace of the same place under one key" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            t.Limit <- 2
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "text", Text "")) |> ignore
+            for w in [ "h"; "he"; "hel"; "hell"; "hello" ] do t.Extend("type", fun tx -> tx.Set(id, "text", Text w)) |> ignore
+            Expect.equal t.Tape.Length 6 "every letter is on the tape"
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "text")) (Text "") "one undo takes back the whole word"
+        testCase "lowering the limit forgets at once, a limit of zero keeps nothing to undo" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            let mutable id = 0
+            for i in 1 .. 4 do t.Do("s", fun tx -> (if i = 1 then id <- tx.Create "Thing"); tx.Set(id, "x", Num (float i))) |> ignore
+            t.Limit <- 1
+            Expect.isTrue t.CanUndo "one left"
+            t.Limit <- 0
+            Expect.isFalse t.CanUndo "none"
+            t.Do("s", fun tx -> tx.Set(id, "x", Num 9.0)) |> ignore
+            Expect.isFalse t.CanUndo "none is kept under a limit of zero"
+    ]
+
+let suites = [ engine; doc; timeline; timelineLimit; hybridClock; convergence; snapshots ]

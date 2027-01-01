@@ -76,6 +76,8 @@ type Review(actor: int, start: Snapshot) =
         doc.Apply { Actor = 0; Label = "load"; Ops = List.ofSeq ops } |> ignore
 
     let timeline = Timeline(doc)
+    // as many steps of undo as `Edit.History` keeps by default; the tape of the document keeps every one
+    do timeline.Limit <- 200
     let mutable version = 0
     // derived from the document, made again when it is asked for after a change
     let mutable text : (int[] * string[]) option = None
