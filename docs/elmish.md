@@ -1,7 +1,7 @@
 # One Elmish loop (characterisation, 2027-01-01)
 
 Issue: fsharp-wasm-core#32 (row 2 of `fsharp-wasm/docs/sdk-reorg.md`).  This is step 1 and 2 of `consolidation.md`: what exists, what each copy can say, who uses it.
-Nothing is changed by this page.  Everything below was read from the `develop` checkouts of 2027-01-01.
+Nothing is changed by this page.  Everything below was read from the `develop` checkouts of 2027-01-01.  Answer of the Documents session (2027-01-01): `area` uses `Update`, `Lift`, `Unlift`, `View` and `Focus` (mapped into its id scope) of `FSharp.Gui.Program` and `Ui<'Msg>` as a record, and no `Cmd` for now; so `Program` and `Ui` stay as they are.
 
 ## 1. The three loops
 
@@ -79,3 +79,10 @@ module Cmd = none | batch | emit | after | call | map | flatten | ofFunction
 ## 6. Characterisation before merging (step 2)
 
 Tests to write first, running on both sides: (a) the six `teaTests` cases against the core `step`; (b) `Cmd.flatten`/`map` laws (`map id = id`, `flatten (batch [a;b]) = flatten a @ flatten b`); (c) `Emit` chains terminate in order; (d) the same `update` function gives the same model under the headless runner, the Gui `Host` and the DOM loop (the ElmishTests of the runtime never ran a loop: this is the missing test).
+
+## 7. Slice 1 (2027-01-01): the library
+
+`FSharp.Wasm.Elmish` (`Elmish.fs`, 120 lines): `Cmd`, `Sub`, `Program`, `Cmd.map`/`flatten`/`asked`, `Sub.map`/`diff`, `Program.ofUpdate`/`init`/`step`/`stepLimit`.  15 checks (`tests/FSharp.Wasm.Libs.Tests/ElmishTests.fs`, shared by the WasmGC project).
+Measured 2027-01-01: the .NET suite of the core, 601 of 601 pass; the 15 checks compiled alone with the released tool `FSharp.Wasm.Cli` 0.2.7-preview and run in Node: 15 of 15 pass.  **Not measured:** the whole WasmGC suite of the core: with the released 0.2.7 the compile of the 172 files did not finish in 36 minutes (one core at 100 %, memory constant), with and without the new project it was not tried; the compiler's own CI is the check.
+A finding of the characterisation: a union that holds functions (`Call`, `Run`) has no equality, so "a test reads it" needs a projection: `Cmd.asked` gives `Asked<'Msg>` (service and request, without the reply function), comparable when the message is.  `Tea`'s union had the same property and its tests never compared commands.
+The library has no consumer yet: slice 2 (a second `Host` constructor over a core program) and slice 3 (Tea and Browser.Elmish forward here; the widget editor and the accounting grid take `Cmd` from it) are its first ones, per AGENTS.md 14.

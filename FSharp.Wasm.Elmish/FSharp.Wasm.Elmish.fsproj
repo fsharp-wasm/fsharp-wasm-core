@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Elmish: the one model-view-update loop of the platform, without a view.  A program is an init and a pure update that gives a new model and a command; a command is data that a host
+       performs (and a test reads); a subscription is data with a key, so that a host diffs two sets.  The scene, the DOM and the widgets of a target are its renderer and stay in their layers.
+       Merges FSharp.Graphics.Tea, Browser.Elmish and FSharp.Gui.Program (docs/elmish.md).  Runs under .NET and as WasmGC and is tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>The Elmish loop as data: programs with a pure update, commands and subscriptions that a host performs and a test reads. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>elmish;mvu;tea</PackageTags>
+    <RootNamespace>FSharp.Wasm.Elmish</RootNamespace>
+    <PackageId>FSharp.Wasm.Elmish</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Elmish.fs" />
+  </ItemGroup>
+</Project>

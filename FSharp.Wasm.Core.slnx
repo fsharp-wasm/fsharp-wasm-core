@@ -18,6 +18,7 @@
   <Project Path="FSharp.Wasm.Live/FSharp.Wasm.Live.fsproj" />
   <Project Path="FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
   <Project Path="FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
+  <Project Path="FSharp.Wasm.Elmish/FSharp.Wasm.Elmish.fsproj" />
   <Project Path="FSharp.Wasm.Persist/FSharp.Wasm.Persist.fsproj" />
   <Project Path="FSharp.Wasm.Store/FSharp.Wasm.Store.fsproj" />
   <Project Path="FSharp.Wasm.Store.Files/FSharp.Wasm.Store.Files.fsproj" />
