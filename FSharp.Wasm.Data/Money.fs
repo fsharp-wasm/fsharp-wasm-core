@@ -114,17 +114,12 @@ module Money =
             let sign = if m.Minor < 0L then -1L else 1L
             shares |> List.mapi (fun i s -> { m with Minor = sign * (s + (if List.contains i extra then 1L else 0L)) })
 
-    let private grouped (sb: StringBuilder) (digits: string) : unit =
-        for i in 0 .. digits.Length - 1 do
-            if i > 0 && (digits.Length - i) % 3 = 0 then sb.Append ',' |> ignore
-            sb.Append digits.[i] |> ignore
-
     /// The digits of an amount without a sign: thousands separated by a comma, the minor units after a point.  Exact for every int64 but the lowest one, since nothing goes through a float.
     let private digits (m: Money) : string =
         let a = if m.Minor < 0L then -m.Minor else m.Minor
         let unit = pow10 m.Currency.Digits
         let sb = StringBuilder()
-        grouped sb (string (a / unit))
+        sb.Append(Format.groupDigits "," (string (a / unit))) |> ignore
         if m.Currency.Digits > 0 then
             let f = string (a % unit)
             sb.Append '.' |> ignore
