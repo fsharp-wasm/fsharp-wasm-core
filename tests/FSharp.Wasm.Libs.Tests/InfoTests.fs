@@ -444,4 +444,24 @@ let private embeds =
             Expect.stringContains (all shown) "too many embeds" "at the limit"
     ]
 
-let suites = [ graph; markdown; templates; flow; diagrams; embeds ]
+let history =
+    testList "Info.history" [
+        testCase "an update made as a step of a Timeline is undone and done again, and the ids stay with what stays" <| fun () ->
+            let doc = Doc(1)
+            let one = Element.node "page" [ "w", Num 100.0 ] [ Element.leaf "box" [ "x", Num 1.0 ]; Element.leaf "box" [ "x", Num 2.0 ] ]
+            let placed, _ = Info.create doc one
+            let timeline = Timeline(doc)
+            let two = Element.node "page" [ "w", Num 100.0 ] [ Element.leaf "box" [ "x", Num 1.0 ]; Element.leaf "box" [ "x", Num 9.0 ] ]
+            let mutable now = placed
+            timeline.Do("move", fun tx -> now <- Info.updateIn doc placed.Id two tx) |> ignore
+            Expect.isTrue (Element.same (Info.read doc placed.Id) two) "the document holds the change"
+            Expect.equal (now.Kids |> List.map (fun k -> k.Id)) (placed.Kids |> List.map (fun k -> k.Id)) "the same nodes"
+            Expect.isTrue timeline.CanUndo "it is a step of the history"
+            timeline.Undo() |> ignore
+            Expect.isTrue (Element.same (Info.read doc placed.Id) one) "undone"
+            timeline.Redo() |> ignore
+            Expect.isTrue (Element.same (Info.read doc placed.Id) two) "done again"
+            Expect.equal timeline.Tape.Length 3 "the tape has the step, its undo and its redo"
+    ]
+
+let suites = [ graph; history; markdown; templates; flow; diagrams; embeds ]

@@ -164,3 +164,7 @@ let update (doc: Doc) (root: int) (next: Element) : Placed * Applied =
     let mutable placed = { Id = root; Origin = next.Origin; Kids = [] }
     let applied = doc.Edit("update", fun tx -> placed <- settle tx now next)
     placed, applied
+
+/// `update` as a function of the step that is being made, for a `Timeline`: `t.Do("move", fun tx -> placed <- updateIn doc root next tx)` makes the change a step of its actor's history (undone, done
+/// again, on the tape).  What the node holds is read when this is called, so call it inside the step, before anything in it is written.
+let updateIn (doc: Doc) (root: int) (next: Element) (tx: Tx) : Placed = settle tx (held doc root) next
