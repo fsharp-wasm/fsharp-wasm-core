@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- 2027-01-01: `FSharp.Wasm.Formula` text functions `UPPER LOWER TRIM LEN LEFT RIGHT MID SUBSTITUTE FIND CONTAINS TEXTJOIN` (docs/formula.md), as a spreadsheet has them, in the invariant culture; the flows of fsharp-wasm-workflow used them as host functions until now (fsharp-wasm-workflow#13).
 
 - 2026-12-31: `FSharp.Wasm.Documents.HtmlWrite.page`: a document as one web page without script; addresses that run (`javascript:` and the like) are written as text.
 

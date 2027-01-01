@@ -17,7 +17,7 @@ Numbers (`1.5`, `.5`, `2e3`, `50%`), text in double quotes (a quote inside is do
 names in any case; `,` or `;` between arguments). Operators, from the loosest: comparisons (`= <> < <= > >=`), `&`, `+ -`, `* /`, `^`; a prefix minus and a postfix `%` bind tighter. As in a spreadsheet `-2^2`
 is 4 and `^` goes from the left. An error says where: `1+` fails at the end, `SUM(1 2)` at the second argument (`ParseError.Position`).
 
-Functions: `SUM AVERAGE MIN MAX COUNT PRODUCT ABS INT SQRT ROUND MOD POWER IF IFERROR AND OR NOT CONCAT`. `IF` evaluates the branch it takes and not the other (`IF(B1=0,0,A1/B1)` is not a division by zero);
+Functions: `SUM AVERAGE MIN MAX COUNT PRODUCT ABS INT SQRT ROUND MOD POWER IF IFERROR AND OR NOT CONCAT`. Text, in the invariant culture (2027-01-01): `UPPER LOWER TRIM LEN LEFT RIGHT MID SUBSTITUTE FIND CONTAINS TEXTJOIN` (`TRIM` leaves one space between words; `LEFT`/`RIGHT` take one character by default; `FIND(part, text)` counts from 1 and is `#VALUE!` when the part is not there; `CONTAINS(text, part)` is a logical; `TEXTJOIN(delimiter, ignore empty, text or range, ...)`; a count below 0 or a start below 1 is `#NUM!`). `IF` evaluates the branch it takes and not the other (`IF(B1=0,0,A1/B1)` is not a division by zero);
 `ROUND` goes half away from zero; text and blanks in a range are left out of the sums. The host adds functions through `Env.Custom` and names through `Env.Name` (which cell holds the formula is known, so
 `Actual` can mean the actual of this cell's row and column).
 
