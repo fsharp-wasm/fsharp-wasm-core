@@ -30,6 +30,9 @@ type Timeline(doc: Doc) =
     let undo = ResizeArray<Patch * string * bool>()
     let redo = Stack<Patch * string>()
     let mutable limit = System.Int32.MaxValue
+    /// How many entries the tape keeps (at most twice that many are held: the oldest half goes when it is full, so the cost of a step stays the same).
+    let mutable tapeLimit = System.Int32.MaxValue
+    let mutable total = 0
     let pushUndo (step: Patch * string * bool) =
         undo.Add step
         // the oldest steps of this actor go first; the tape keeps every step
@@ -39,11 +42,20 @@ type Timeline(doc: Doc) =
         undo.RemoveAt(undo.Count - 1)
         top
 
+    let append (entry: Entry) (t: Journal<Entry>) : Journal<Entry> = Journal.append (entry.Patch.Ops |> List.map Touched.node) entry t
+
     let record (label: string) (remote: bool) (a: Applied) : unit =
-        let entry = { Number = Journal.count tape + 1; Label = label; Actor = a.Patch.Actor; Remote = remote; Patch = a.Patch; Inverse = a.Inverse; Flushed = a.Flushed }
-        tape <- Journal.append (a.Patch.Ops |> List.map Touched.node) entry tape
+        total <- total + 1
+        let entry = { Number = total; Label = label; Actor = a.Patch.Actor; Remote = remote; Patch = a.Patch; Inverse = a.Inverse; Flushed = a.Flushed }
+        tape <- append entry tape
+        // a full tape forgets its oldest half: the chains of the nodes are made again for what is kept, and the numbers of the entries go on
+        if tapeLimit < System.Int32.MaxValue / 2 && Journal.count tape >= 2 * max 1 tapeLimit then
+            let all = Journal.toArray tape
+            tape <- all |> Array.skip (all.Length - max 1 tapeLimit) |> Array.fold (fun t e -> append e t) Journal.empty
 
     member _.Doc : Doc = doc
+    /// How many entries of the tape are kept (default: all).  The tape grows with every step of a session; a host that keeps a long one sets this, and what is older is gone from `Tape` and `HistoryOf` (the undo has its own `Limit`).
+    member _.TapeLimit with get () = tapeLimit and set (n: int) = tapeLimit <- n
     /// How many steps of this actor can be undone: the oldest are forgotten when another comes (the tape keeps them).  Unlimited until it is set, as `Edit.History`'s `Limit` is the size it was created with.
     member _.Limit with get () = limit and set (n: int) = limit <- n; (if undo.Count > n then undo.RemoveRange(0, undo.Count - max 0 n))
     member _.Tape : Entry[] = Journal.toArray tape

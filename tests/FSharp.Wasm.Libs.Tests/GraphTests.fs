@@ -743,4 +743,39 @@ let timelineLimit =
             Expect.isFalse t.CanUndo "none is kept under a limit of zero"
     ]
 
-let suites = [ engine; doc; timeline; timelineLimit; hybridClock; convergence; snapshots ]
+let timelineTape =
+    testList "Graph.Timeline tape" [
+        testCase "a tape limit bounds the tape of a long session: 1000 steps hold at most twice the limit, the numbers go on, the newest are kept" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            t.TapeLimit <- 100
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 0.0)) |> ignore
+            for i in 1 .. 999 do t.Do("set", fun tx -> tx.Set(id, "x", Num (float i))) |> ignore
+            Expect.isTrue (t.Tape.Length <= 200 && t.Tape.Length >= 100) "between the limit and twice the limit"
+            Expect.equal (Array.last t.Tape).Number 1000 "the last entry is the thousandth"
+            Expect.equal (t.HistoryOf id).Length t.Tape.Length "the chain of the node is the kept entries"
+            Expect.equal (d.Get(id, "x")) (Num 999.0) "the document is what it was"
+            Expect.equal (t.Tape |> Array.pairwise |> Array.forall (fun (a, b) -> b.Number = a.Number + 1)) true "the kept entries are in order, one after the other"
+        testCase "the undo goes on working on a tape that has forgotten its start" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            t.TapeLimit <- 10
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 0.0)) |> ignore
+            for i in 1 .. 100 do t.Do("set", fun tx -> tx.Set(id, "x", Num (float i))) |> ignore
+            t.Undo() |> ignore
+            t.Undo() |> ignore
+            Expect.equal (d.Get(id, "x")) (Num 98.0) "two back"
+            Expect.equal (Array.last t.Tape).Label "undo set" "an undo is on the tape"
+            Expect.isTrue (t.Tape.Length <= 20) "still bounded"
+        testCase "by default nothing is forgotten" <| fun () ->
+            let d = Doc(1)
+            let t = Timeline(d)
+            let mutable id = 0
+            t.Do("make", fun tx -> id <- tx.Create "Thing"; tx.Set(id, "x", Num 0.0)) |> ignore
+            for i in 1 .. 300 do t.Do("set", fun tx -> tx.Set(id, "x", Num (float i))) |> ignore
+            Expect.equal t.Tape.Length 301 "all of it"
+    ]
+
+let suites = [ engine; doc; timeline; timelineLimit; timelineTape; hybridClock; convergence; snapshots ]
