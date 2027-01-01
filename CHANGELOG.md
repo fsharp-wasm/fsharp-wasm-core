@@ -2,16 +2,34 @@
 
 All notable changes to this project are documented here.
 
+*The sections per release were cut on 2027-01-01 from one long `[Unreleased]`: an entry stands under the first release whose `CHANGELOG.md` already contained it, so what 0.2.6 carried that was not written down until later is listed under 0.2.7, and everything in 0.2.5 or before is in one section.  From 0.2.8 on the section is cut when the release is made (AGENTS.md of the compiler, 7).*
+
 ## [Unreleased]
 
+## [0.2.9-preview] - 2027-01-01
+
 ### Added
+- 2027-01-01: embeds (`Kind.Embed`, `FSharp.Wasm.Info.EmbedElement`): a document holds the name of another, or of a section of one, and `expand` shows it, to an end where they embed each other (fsharp-wasm#83).
+- 2027-01-01: `FSharp.Wasm.Elmish`: the one Elmish loop without a view: `Program` (pure `Update`), `Cmd` (`Emit`, `After`, `Call`, `Run`, with `map`, `flatten`, `asked`), keyed `Sub` (`diff`, `map`), `Program.step` under no host (docs/elmish.md). First consumers to follow: `FSharp.Gui.Host`, `FSharp.Graphics.Tea`, `Browser.Elmish`.
+- 2027-01-01: `FSharp.Wasm.Formula` text functions `UPPER LOWER TRIM LEN LEFT RIGHT MID SUBSTITUTE FIND CONTAINS TEXTJOIN` (docs/formula.md), as a spreadsheet has them, in the invariant culture; the flows of fsharp-wasm-workflow used them as host functions until now (fsharp-wasm-workflow#13).
+
+- 2026-12-31: `FSharp.Wasm.Documents.HtmlWrite.page`: a document as one web page without script; addresses that run (`javascript:` and the like) are written as text.
+
+## [0.2.8-preview] - 2027-01-01
+
+### Added
+
 - 2027-01-01: **diagrams in documents**: `diagram` and `edge` (`::: diagram` with `a -> b: words` lines), set by `Flow` with the boxes arranged by whoever has a graph layout (`Flow.Host.Arrange`, a new field; `Flow.Box.Arrow`, a new case); `PdfWrite.renderArranged`.
 - 2027-01-01: `FSharp.Wasm.Api.Form`: `application/x-www-form-urlencoded` (`encode`, `decode`, `query`), next to `Url`. It was `Form` of `FSharp.Wasm.Auth`.
 - 2026-12-31: `FSharp.Wasm.Forecast`: a driver model of a company over time (docs/forecast.md). Rows with names and formulas that read each other by name (`Units * Price`, `Cash[-1]`), months that fold into quarters and years by what a row is (flow, balance, rate, result), scenarios that change drivers, checks (the balance sheet balances), and the templates `Templates.service` and `Templates.products` with the three statements. Under .NET and as WebAssembly GC.
 - 2026-12-31: `DocxWrite.revise`: a word put in the place of another is bold, italic, struck or code as the new text says, not as an earlier run was.
 - 2026-12-31: element kinds `columns` and `box` (shapes `rect`, `round`, `ellipse`, `diamond`, `none`; `fill`, `stroke`, `line`, `pad`, `height`; boxes within columns within boxes), written in Markdown
   as `::: columns` / `::: box ellipse fill=#eee` … `:::` (`Block.Div`; a matcher over `Block` has one case more). `Flow` sets them for screen and PDF, `DocxWrite.write` makes tables of them. A box is a `Flow.Box.Figure` of a `Flow.Form` (rectangle, ellipse, diamond), so that a scene draws it with its own primitives; `Flow.outline` is its path.
-- 2026-12-31: `FSharp.Wasm.Documents.HtmlWrite.page`: a document as one web page without script; addresses that run (`javascript:` and the like) are written as text.
+
+## [0.2.7-preview] - 2026-12-30
+
+### Added
+
 - 2026-12-29: `System.Random` for programs compiled by fsharp-wasm (fsharp-wasm#67): a seed gives .NET's sequence (`Next`, `NextDouble`, `NextSingle`, `NextInt64`, `NextBytes`, `Random.Shared`); an unseeded one takes its seed from the host's
   `Math.random`, which only a module that makes one imports. The class cannot be derived from.
 - 2026-12-29: `FSharp.Wasm.Info`: pictures and names (`Kind.Image`, `Names`), templates (`Kind.Field`, `Template.fields` / `fill` / `names` / `unknown`, `Merge`). `PdfTemplate` is now this template set on pages; it renders as before, save that a value with a line end inside a code block of a template is a paragraph for each line.
@@ -29,16 +47,39 @@ All notable changes to this project are documented here.
 - 2026-12-29: `FSharp.Wasm.Documents.PdfWrite.render`: any element tree as a PDF, set by `Flow`: JPEG and PNG pictures (with transparency), bookmarks from the headings, live links, aligned and
   proportioned table columns, `set="fields"` lists as two columns, `set="sign"` and `set="space"` rules.  `PdfWrite.write` is unchanged.
 
+## [0.2.5-preview] - 2026-12-28 (and every entry before it)
+
 ### Fixed
+
 - 2026-12-26: `FSharp.Wasm.Persist.StrMap`: two keys of one hash stayed in the order they were added, so two maps with the same entries could be unequal.
 - 2026-12-26: `FSharp.Wasm.Store.Files.Http` sent every body as `text/plain`, whatever `Content-Type` the request named, and gave a request without a body an empty content. An API that reads JSON refused it (found building fsharp-wasm-finance-connectors).
+- 2026-12-25: `ParseHelpers` come with every selection of groups (`FSharpWasmCoreOnly`): `int "42"` is F#, not a part of the library a program opts into.
+- 2026-12-25: under .NET the library no longer builds its own exception classes: they hid the runtime's in every project that referenced it, so `with :? System.FormatException` caught nothing .NET threw.
+- 2026-12-25: `Parse` of the numbers and `int s`, `int64 s`, `float s` compiled for WebAssembly GC answered wrongly and silently (`int64 "1798756200000"` was cut to 32 bits, `int "x"` was 0). `ParseHelpers` has `parseWhole` and `parseNumber`, which give the value `TryParse` gives or raise what .NET raises; needs a compiler of 2026-12-25 or later.
+- 2026-12-25: `System.Math.Round` of the base library has the two overloads with a `MidpointRounding` mode (they did not compile for WebAssembly GC; needs a compiler of 2026-12-25 or later, which honours the mode)
+- 2026-12-25: `Money.scale` with `Rounding.HalfEven` took the even neighbour of the remainder's share and not of the result: 15/30 of 100001 was 50001, it is 50000.
 
 ### Changed
+
 - 2026-12-27: `tools/fw`: `smoke-pack.sh` (the packages of a repository as an application takes them, compiled to WebAssembly GC) and the finance connectors as a layer of `feed.sh`.
 - 2026-12-26: `tools/fw`: `feed.sh` and `latest.sh` pack the backend too (its portable server libraries are packable; `to-packages.mjs` leaves the submodule until they are released); `site.mjs` moved
   to fsharp-wasm-runtime (`tools/site.mjs`, in the npm package).
+- The exception classes (`Exception.fs`) come with the group `Collections`, the default, and not only with `Bcl`; `KeyNotFoundException` is in `System.Collections.Generic`, where .NET has it (was `System`). `Stack` and `Queue` raise `InvalidOperationException` when empty, `Dictionary.Add` of a key that is there `ArgumentException`, `Option.get None` `ArgumentException`, `Math.Clamp` with `min > max` `ArgumentException`, `Math.Sign` of NaN an exception (was 0). Needs fsharp-wasm with the same change. 2026-12-24.
+- `Map` and `Set` raise what .NET raises: `KeyNotFoundException` for a key that is not there (`find`, `pick`, `findKey`), `ArgumentException` for `minElement` and `maxElement` of an empty set (were `failwith`). With `FSZ` defined (fsharp-zero compiles the two files) their modules sit in `FSharp.Wasm.Core`.
+- `Map` and `Set` (`Collections/Map.fs`, `Set.fs`) are weight-balanced trees (were unbalanced: 20 000 ascending keys overflowed the stack of the host), `count` is O(1), with the members of the .NET types (`FSharpMap__get_Count`, `__get_Item`, `__ContainsKey`, …; `FSharpSet__Contains`, …) and more of the F# surface (`Map.change`, `foldBack`, `partition`, `tryFindKey`, `findKey`, `pick`, `tryPick`, `minKeyValue`, `maxKeyValue`, `toSeq`, `toArray`, `ofSeq`, `ofArray`; `Set.foldBack`, `partition`, `isSuperset`, `isProperSubset`, `toSeq`, `toArray`, `ofSeq`; `Set.map` takes the comparison of its result). 2026-12-22.
+- `FSharp.Wasm.Actors`: the results of a pool are a `Map<int,'Result>` again (were a list of pairs): the compiler compiles a Map as a record field now. `Pool.Results` changes its type.
+- The props file of the `FSharp.Wasm.Core` package moved from `build/` to `buildTransitive/`: NuGet imports it into the projects that reference the package and into those that reference a package that depends on it. A library can now name the base library as its dependency (`PrivateAssets="none"`, `ExcludeAssets="compile;runtime"`: the sources, and not a second `Dictionary` under .NET), and a program that references only that library still gets the sources.
+- Merged with `develop`, which already carried a library of the same purpose: the System.* surface in F# (`Interfaces`, `Exception`,
+  `Math`, `Task`, `RuntimeHelper`) and its Expecto tests are part of `FSharp.Wasm.Core` now, as the group `Bcl`. Where both
+  libraries defined the same types (`Dictionary`, `Stack`, `StringBuilder`, a placeholder `ResizeArray`) the one the compiler builds
+  and tests is kept — `Collections/System.Collections.Generic.fs` — and `StringBuilder` is the compiler's own (`src/Bcl` of
+  fsharp-wasm). `Stack` gained `TryPop`, `TryPeek` and a constructor from a sequence, which the old tests asked for.
+- The project is `FSharp.Wasm.Core.fsproj` (it was `FSharp.WasmCore.fsproj` with the assembly name `FSharp.Wasm.Core`).
+- The nested submodules `vendor/fsharp` and `vendor/fsharp-wasm` are gone: nothing here used them, and `vendor/fsharp` pinned a commit that
+  does not exist in the organization, so a recursive checkout of any repository that contains this one failed.
 
 ### Added
+
 - **`PdfTemplate` in `FSharp.Wasm.Documents`** (2026-12-28): a paper from a text a person can edit: Markdown with `{{field}}` and a paragraph `{{table:name}}`; lines stay lines, a list of `Label: value` items is set as fields,
   and a block whose fields are all empty is left out. First user: the print templates of fsharp-wasm-teach.
 - **Files in `FSharp.Wasm.Accounts`** (2026-12-28): `Driver.Files` keeps a file sealed on the device (`FileEffect.Keep`), hands it to the server (`Send`) and opens it (`Fetch`), beside the records and not in them;
@@ -54,24 +95,6 @@ All notable changes to this project are documented here.
 - 2026-12-25: **documents and their review**: `FSharp.Wasm.Markdown` (parser with source positions), `FSharp.Wasm.Review` (comments anchored to lines of a `Graph` document, export for a model of language
   and the check of its answer), `FSharp.Wasm.Documents` (Word and PDF read with their comments), `Store.Projects`, and `FSharp.Wasm.Info` with `Info.Markdown` (documents as one kind of graph,
   [docs/information-graph.md](docs/information-graph.md)). A comment whose passage is cut and pasted elsewhere stays on it.
-
-### Fixed
-- 2026-12-25: `ParseHelpers` come with every selection of groups (`FSharpWasmCoreOnly`): `int "42"` is F#, not a part of the library a program opts into.
-- 2026-12-25: under .NET the library no longer builds its own exception classes: they hid the runtime's in every project that referenced it, so `with :? System.FormatException` caught nothing .NET threw.
-- 2026-12-25: `Parse` of the numbers and `int s`, `int64 s`, `float s` compiled for WebAssembly GC answered wrongly and silently (`int64 "1798756200000"` was cut to 32 bits, `int "x"` was 0). `ParseHelpers` has `parseWhole` and `parseNumber`, which give the value `TryParse` gives or raise what .NET raises; needs a compiler of 2026-12-25 or later.
-- 2026-12-25: `System.Math.Round` of the base library has the two overloads with a `MidpointRounding` mode (they did not compile for WebAssembly GC; needs a compiler of 2026-12-25 or later, which honours the mode)
-- 2026-12-25: `Money.scale` with `Rounding.HalfEven` took the even neighbour of the remainder's share and not of the result: 15/30 of 100001 was 50001, it is 50000.
-
-### Moved
-- `FSharp.Wasm.Plc` (IEC 61131-3 Structured Text) and `FSharp.Wasm.Telemetry` (tags, ISA-18.2 alarms, historian) with their suites to [fsharp-wasm-scada](https://github.com/fsharp-wasm/fsharp-wasm-scada), 2026-12-04: SCADA and programmable control are one subject and have a repository of their own. Their history up to the move is here (the PLC: 6eb5406). The base library, the supervisor of `FSharp.Wasm.Actors` and the numbers of `FSharp.Wasm.Data` that they build on stay.
-
-### Changed
-- The exception classes (`Exception.fs`) come with the group `Collections`, the default, and not only with `Bcl`; `KeyNotFoundException` is in `System.Collections.Generic`, where .NET has it (was `System`). `Stack` and `Queue` raise `InvalidOperationException` when empty, `Dictionary.Add` of a key that is there `ArgumentException`, `Option.get None` `ArgumentException`, `Math.Clamp` with `min > max` `ArgumentException`, `Math.Sign` of NaN an exception (was 0). Needs fsharp-wasm with the same change. 2026-12-24.
-- `Map` and `Set` raise what .NET raises: `KeyNotFoundException` for a key that is not there (`find`, `pick`, `findKey`), `ArgumentException` for `minElement` and `maxElement` of an empty set (were `failwith`). With `FSZ` defined (fsharp-zero compiles the two files) their modules sit in `FSharp.Wasm.Core`.
-- `Map` and `Set` (`Collections/Map.fs`, `Set.fs`) are weight-balanced trees (were unbalanced: 20 000 ascending keys overflowed the stack of the host), `count` is O(1), with the members of the .NET types (`FSharpMap__get_Count`, `__get_Item`, `__ContainsKey`, …; `FSharpSet__Contains`, …) and more of the F# surface (`Map.change`, `foldBack`, `partition`, `tryFindKey`, `findKey`, `pick`, `tryPick`, `minKeyValue`, `maxKeyValue`, `toSeq`, `toArray`, `ofSeq`, `ofArray`; `Set.foldBack`, `partition`, `isSuperset`, `isProperSubset`, `toSeq`, `toArray`, `ofSeq`; `Set.map` takes the comparison of its result). 2026-12-22.
-- `FSharp.Wasm.Actors`: the results of a pool are a `Map<int,'Result>` again (were a list of pairs): the compiler compiles a Map as a record field now. `Pool.Results` changes its type.
-
-### Added
 - 2026-12-25: `FSharp.Wasm.Accounts`: accounts, roles and end-to-end sealed offline sync, lifted out of `fsharp-wasm-teach`. An application brings a `Policy`; `Session` is the client as a state with an outbox, `Driver` carries out its effects over ports, `Ledger` is the server over a get and a put. 439 tests pass as WebAssembly GC, 444 under .NET.
 - 2026-12-25: `FSharp.Wasm.Payroll`: the pay of a month from dated rules that are data (shares with a ceiling, progressive bands, employee and employer parts, proration, remittances) and the rules of Zambia with their sources. First user: fsharp-wasm-teach.
 - `FSharp.Wasm.Documents`: `Docx.read` and `Pdf.read : byte[] -> Result<Document,string>`; a remark says what it asks for (`Wish`). In `FSharp.Wasm.Data`: `Inflate`, `Zip`, `Xml`, `Dates.days` and `Dates.parse` (2026-12-24).
@@ -109,19 +132,12 @@ All notable changes to this project are documented here.
   `Collections.props`).
 - Apache License 2.0.
 
+### Moved
 
-### Changed
-- The props file of the `FSharp.Wasm.Core` package moved from `build/` to `buildTransitive/`: NuGet imports it into the projects that reference the package and into those that reference a package that depends on it. A library can now name the base library as its dependency (`PrivateAssets="none"`, `ExcludeAssets="compile;runtime"`: the sources, and not a second `Dictionary` under .NET), and a program that references only that library still gets the sources.
-- Merged with `develop`, which already carried a library of the same purpose: the System.* surface in F# (`Interfaces`, `Exception`,
-  `Math`, `Task`, `RuntimeHelper`) and its Expecto tests are part of `FSharp.Wasm.Core` now, as the group `Bcl`. Where both
-  libraries defined the same types (`Dictionary`, `Stack`, `StringBuilder`, a placeholder `ResizeArray`) the one the compiler builds
-  and tests is kept — `Collections/System.Collections.Generic.fs` — and `StringBuilder` is the compiler's own (`src/Bcl` of
-  fsharp-wasm). `Stack` gained `TryPop`, `TryPeek` and a constructor from a sequence, which the old tests asked for.
-- The project is `FSharp.Wasm.Core.fsproj` (it was `FSharp.WasmCore.fsproj` with the assembly name `FSharp.Wasm.Core`).
-- The nested submodules `vendor/fsharp` and `vendor/fsharp-wasm` are gone: nothing here used them, and `vendor/fsharp` pinned a commit that
-  does not exist in the organization, so a recursive checkout of any repository that contains this one failed.
+- `FSharp.Wasm.Plc` (IEC 61131-3 Structured Text) and `FSharp.Wasm.Telemetry` (tags, ISA-18.2 alarms, historian) with their suites to [fsharp-wasm-scada](https://github.com/fsharp-wasm/fsharp-wasm-scada), 2026-12-04: SCADA and programmable control are one subject and have a repository of their own. Their history up to the move is here (the PLC: 6eb5406). The base library, the supervisor of `FSharp.Wasm.Actors` and the numbers of `FSharp.Wasm.Data` that they build on stay.
 
 ### Removed
+
 - Duplicates and leftovers of the old directory: a second `Interop.fs` (the `Core/` one is the superset), an int-only `Map.fs`
   next to the generic `Collections/Map.fs`, an unused `Seq.fs` (the backend handles `Seq` itself), the empty `WasmGcModule.fs`
   and a shell script that had been committed as `current_interop_location.txt`.

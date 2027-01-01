@@ -73,6 +73,9 @@ module Kind =
     /// A link of a diagram: `from` and `to` are `#name`s of its boxes.
     [<Literal>]
     let Edge = "edge"
+    /// What is shown here by name: `of` says what, `as` which view of it (see `EmbedElement`).  Its kids are none until `EmbedElement.expand` fills them.
+    [<Literal>]
+    let Embed = "embed"
     /// What is placed, not flowed: `x`, `y`, `w`, `h` from where it stands.
     [<Literal>]
     let Frame = "frame"

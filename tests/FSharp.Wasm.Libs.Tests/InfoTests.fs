@@ -375,4 +375,62 @@ let diagrams =
             Expect.stringContains words "Checked? → Start: no" "with its words"
     ]
 
-let suites = [ graph; markdown; templates; flow; diagrams ]
+let private embeds =
+    let read = MarkdownElement.read
+    let library (documents: (string * string) list) : EmbedElement.Resolve =
+        fun name -> match documents |> List.tryFind (fun (n, _) -> n = name) with Some(_, text) -> ValueSome(read text) | None -> ValueNone
+    let words (document: Element) =
+        document.Kids |> List.collect (fun block -> (if block.Kind = Kind.Embed then block.Kids else [ block ]) |> List.map Element.plainText)
+    let all (document: Element) = Element.plainText document
+    let rollout = "# Rollout\n\n## Timeline\n\nFirst of May.\n\n## Risks\n\nNone."
+    let page = "Before\n\n::: embed of=The rollout#timeline\n:::\n\nAfter"
+
+    testList "embeds" [
+        testCase "an embed is read from Markdown and written back, a name with spaces among them" <| fun () ->
+            let source = "::: embed of=The rollout#timeline as=week\n:::"
+            let said = (read source).Kids.Head
+            Expect.equal (said.Kind, Element.str "of" said, Element.str "as" said, said.Kids.Length) (Kind.Embed, "The rollout#timeline", "week", 0) "a name, no copy"
+            Expect.equal (MarkdownElement.write (read source)) source "as it was"
+            Expect.equal (read "::: embed of=x\nKept\n:::").Kids.Head.Kind Kind.Box "with text in it, a group"
+
+        testCase "a heading stands for its section, and what came in has no place in this text" <| fun () ->
+            let shown = EmbedElement.expand (library [ "The rollout", rollout ]) "plan" (read page)
+            Expect.equal (words shown) [ "Before"; "Timeline"; "First of May."; "After" ] "to the next heading of its level"
+            let inside = shown.Kids.[1].Kids
+            Expect.isTrue (inside |> List.forall (fun e -> e.Origin = ValueNone)) "not of this text"
+            Expect.equal (MarkdownElement.write shown) page "written as the name"
+            // every unit half the size wide
+            let host : Flow.Host =
+                { Draw = (fun _ _ _ -> ValueNone); Advances = (fun _ size s -> [| for i in 0 .. s.Length -> float i * size * 0.5 |])
+                  Size = (fun _ -> ValueNone); Arrange = fun _ _ _ -> ValueNone }
+            let drawn =
+                (Flow.pages Flow.Setting.a4 host shown).[0].Boxes |> Array.choose (function Flow.Box.Run r -> Some r | _ -> None)
+            let of' (word: string) = drawn |> Array.find (fun r -> r.Text.Contains word)
+            Expect.isTrue ((of' "May").From.Line < 0 && (of' "After").From.Line = 5) "drawn, and only what is written here can be pointed at"
+
+        testCase "an edit of the target reaches every document that embeds it" <| fun () ->
+            let changed = library [ "The rollout", rollout.Replace("May", "June") ]
+            for key in [ "plan"; "summary" ] do
+                Expect.stringContains (all (EmbedElement.expand changed key (read page))) "First of June." key
+
+        testCase "documents that embed each other are read to the end and say so" <| fun () ->
+            let a, b = "A\n\n::: embed of=b\n:::", "B\n\n::: embed of=a\n:::"
+            let shown = all (EmbedElement.expand (library [ "a", a; "b", b ]) "a" (read a))
+            Expect.stringContains shown "a (a cycle: not shown again)" "B shows that A is where we came from"
+            let own = "## Here\n\n::: embed of=#here\n:::"
+            Expect.stringContains (all (EmbedElement.expand (library []) "a" (read own))) "#here (a cycle: not shown again)" "a part that holds its own embed"
+
+        testCase "what is embedded keeps its names to itself, and what is not there is said" <| fun () ->
+            let said = read "::: embed of=other\n:::\n\n## Risks\n\n::: embed of=#gone\n:::"
+            let shown = EmbedElement.expand (library [ "other", "## Risks\n\nTheirs" ]) "a" said
+            Expect.equal (Names.all shown |> List.map fst) [ "risks" ] "only its own heading"
+            Expect.equal (Names.broken said |> List.map fst) [ "#gone" ] "reported"
+            Expect.stringContains (all shown) "#gone (not found)" "and said where it stands"
+
+        testCase "an expansion that would double at every step ends" <| fun () ->
+            let chain = [ for i in 0 .. 20 -> string i, "::: embed of=" + string (i + 1) + "\n:::\n\n::: embed of=" + string (i + 1) + "\n:::" ]
+            let shown = EmbedElement.expand (library chain) "0" (read (snd chain.Head))
+            Expect.stringContains (all shown) "too many embeds" "at the limit"
+    ]
+
+let suites = [ graph; markdown; templates; flow; diagrams; embeds ]
