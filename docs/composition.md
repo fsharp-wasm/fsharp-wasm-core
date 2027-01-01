@@ -71,7 +71,9 @@ type Kind = { View: string -> Ui<Msg> -> Vec2 -> Scene        // the area, inter
 
 1 and 2 do not depend on each other.  core#32 (one Elmish loop) does not block 2: `area` is built on `FSharp.Gui.Program`, which the applications use.
 
-## Open
+## Decided (the coordinator, 2027-01-01)
 
-- How a document is named across an application (the `Store` key, or a name of its own that the resolver maps).
-- Whether what a person has open in a child (scroll, selection) is kept with the parent's state or with the target's.
+- A document is named by its `Store` key; the application gives the resolver, core knows no storage.
+- What a person has open in a child (scroll, selection) belongs to the **parent's** state, keyed by the path of the area: two places that embed one target may scroll differently.  The target
+  keeps its content and history only.
+- Order after the 0.2.8 release: core#59, then gui#20.  gui#20 starts with the measurement: can a scene's ids be scoped without a walk per frame (a number, dated).
