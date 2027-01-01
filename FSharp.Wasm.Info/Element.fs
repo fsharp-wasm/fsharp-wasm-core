@@ -67,6 +67,12 @@ module Kind =
     /// A sheet of its own on which what is below stands where it says.
     [<Literal>]
     let Page = "page"
+    /// Boxes and the links between them (see `DiagramElement`); `direction` "right" runs it from left to right, otherwise from the top down.
+    [<Literal>]
+    let Diagram = "diagram"
+    /// A link of a diagram: `from` and `to` are `#name`s of its boxes.
+    [<Literal>]
+    let Edge = "edge"
     /// What is placed, not flowed: `x`, `y`, `w`, `h` from where it stands.
     [<Literal>]
     let Frame = "frame"

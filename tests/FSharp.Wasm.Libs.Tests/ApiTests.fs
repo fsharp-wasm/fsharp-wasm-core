@@ -279,4 +279,19 @@ let api =
             Expect.equal (JsonTree.tryFind "/tools/0/inputSchema/required/0" tools |> Option.map JsonTree.stringify) (Some "\"id\"") "a tool's input"
     ]
 
-let suites = [ jsonTree; codecs; api ]
+let private form =
+    testList "Api.Form" [
+        testCase "fields are written percent-encoded and read back" <| fun () ->
+            let fields = [ "a b", "x&y=z"; "ü", "100% + 1"; "a b", "" ]
+            Expect.equal (Form.encode fields) "a%20b=x%26y%3Dz&%C3%BC=100%25%20%2B%201&a%20b=" "written"
+            Expect.equal (Form.decode (Form.encode fields)) fields "read back, in order, twice the same name"
+        testCase "what a browser or a provider sends" <| fun () ->
+            Expect.equal (Form.decode "?q=a+b&flag&&n=1=2&%2B=%2b") [ "q", "a b"; "flag", ""; "n", "1=2"; "+", "+" ] "'?', '+', no '=', an empty pair"
+            Expect.equal (Form.decode "") [] "nothing"
+        testCase "fields added to an address" <| fun () ->
+            Expect.equal (Form.query "/a" [ "x", "1" ]) "/a?x=1" "the first"
+            Expect.equal (Form.query "/a?x=1" [ "y", "2" ]) "/a?x=1&y=2" "more"
+            Expect.equal (Form.query "/a" []) "/a" "none"
+    ]
+
+let suites = [ jsonTree; codecs; api; form ]

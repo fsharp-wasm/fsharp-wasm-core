@@ -174,7 +174,8 @@ let private flow =
     let host : Flow.Host =
         { Draw = fun _ _ _ -> ValueNone
           Advances = fun _ size s -> [| for i in 0 .. s.Length -> float i * size * 0.5 |]
-          Size = fun _ -> ValueNone }
+          Size = fun _ -> ValueNone
+          Arrange = fun _ _ _ -> ValueNone }
     let setting : Flow.Setting = { Width = 200.0; Height = 200.0; Margin = 20.0; Size = 10.0; Header = ValueNone; Footer = ValueNone }
     let pages (source: string) = Flow.pages setting host (MarkdownElement.read source)
     let texts (page: Flow.Page) = [ for box in page.Boxes do match box with Flow.Box.Run r -> yield r.Text | _ -> () ]
@@ -325,4 +326,53 @@ let private flow =
             Expect.equal (snd at.[1]) (snd at.[3]) "the values under each other"
     ]
 
-let suites = [ graph; markdown; templates; flow ]
+let diagrams =
+    let source = "::: diagram right\n::: box round name=a\nStart\n:::\n\n::: box diamond name=b\nChecked?\n:::\n\na -> b\nb -> a: no\n:::"
+    let said = MarkdownElement.read source
+    let diagram = said.Kids.Head
+    // the boxes in a row, each link a straight line between the two
+    let row : Flow.Arrange =
+        fun _ sizes links ->
+            let at = sizes |> Array.mapFold (fun x (struct (w, _)) -> ({ X = x; Y = 0.0 } : Flow.Point), x + w + 40.0) 0.0 |> fst
+            let centre (i: int) : Flow.Point = let struct (w, h) = sizes.[i] in { X = at.[i].X + w * 0.5; Y = h * 0.5 }
+            let width = sizes |> Array.sumBy (fun (struct (w, _)) -> w + 40.0)
+            ValueSome { At = at; Ways = [| for struct (a, b) in links -> [| centre a; centre b |] |]; Width = width - 40.0; Height = sizes |> Array.fold (fun m (struct (_, h)) -> max m h) 0.0 }
+    let host : Flow.Host =
+        { Advances = fun _ size s -> [| for i in 0 .. s.Length -> float i * size * 0.5 |]
+          Size = fun _ -> ValueNone
+          Draw = fun _ _ _ -> ValueNone
+          Arrange = row }
+    let setting : Flow.Setting = { Width = 400.0; Height = 400.0; Margin = 20.0; Size = 10.0; Header = ValueNone; Footer = ValueNone }
+    let boxes (host: Flow.Host) = (Flow.pages setting host said).[0].Boxes
+    let runs (drawn: Flow.Box[]) = drawn |> Array.choose (function Flow.Box.Run r -> Some r | _ -> None)
+    testList "diagrams" [
+        testCase "boxes and links are read from Markdown and written back" <| fun () ->
+            Expect.equal (diagram.Kind, diagram.Kids |> List.map (fun k -> k.Kind)) (Kind.Diagram, [ Kind.Box; Kind.Box; Kind.Edge; Kind.Edge ]) "two of each"
+            Expect.equal (DiagramElement.links diagram |> List.map (fun l -> l.From, l.To, Element.plainText l.Edge)) [ 0, 1, ""; 1, 0, "no" ] "by the names of the boxes"
+            Expect.equal (MarkdownElement.write said) source "as it was"
+
+        testCase "a link to a box that is not there is reported and not drawn" <| fun () ->
+            let said = MarkdownElement.read "::: diagram\n::: box name=a\nStart\n:::\n\na -> gone\n:::"
+            Expect.equal (Names.broken said |> List.map fst) [ "#gone" ] "named"
+            Expect.equal (DiagramElement.links said.Kids.Head) [] "no link"
+
+        testCase "the host arranges the boxes; their words keep their places in the source" <| fun () ->
+            let drawn = boxes host
+            Expect.equal (drawn |> Array.sumBy (function Flow.Arrow _ -> 1 | _ -> 0)) 2 "two links"
+            Expect.equal (drawn |> Array.sumBy (function Flow.Figure _ -> 1 | _ -> 0)) 2 "two boxes"
+            Expect.equal (runs drawn |> Array.map (fun r -> r.Text, r.From.Line)) [| "Start", 2; "Checked?", 6; "no", 10 |] "the words, and where they are written"
+            let start, checked' = (runs drawn).[0], (runs drawn).[1]
+            Expect.isTrue (start.X < checked'.X && start.X >= 20.0 && checked'.X + 8.0 * 5.0 <= 380.0) "side by side, on the page"
+
+        testCase "a diagram wider than its place is made smaller" <| fun () ->
+            let narrow = { setting with Width = 140.0 }
+            let drawn = (Flow.pages narrow host said).[0].Boxes
+            Expect.isTrue (runs drawn |> Array.forall (fun r -> r.Size < 10.0 && r.X >= 20.0 && r.X <= 120.0)) "smaller, and within the margins"
+
+        testCase "without a layout it is the boxes and a line for each link" <| fun () ->
+            let words = boxes { host with Arrange = fun _ _ _ -> ValueNone } |> runs |> Array.map (fun r -> r.Text) |> String.concat ""
+            Expect.stringContains words "Start → Checked?" "said"
+            Expect.stringContains words "Checked? → Start: no" "with its words"
+    ]
+
+let suites = [ graph; markdown; templates; flow; diagrams ]

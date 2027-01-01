@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Element.fs" />
+    <Compile Include="DiagramElement.fs" />
     <Compile Include="Names.fs" />
     <Compile Include="Template.fs" />
     <Compile Include="Flow.fs" />

@@ -53,7 +53,9 @@ let find (text: string) (document: Element) : Element option =
 
 // the properties that point: a link anywhere, the data of a chart's series (a `color` of `#ff0000` is none)
 let private pointing (e: Element) =
-    if e.Kind = Kind.Series then [ "link"; "x"; "y"; "size"; "totals" ] else [ "link" ]
+    if e.Kind = Kind.Series then [ "link"; "x"; "y"; "size"; "totals" ]
+    elif e.Kind = Kind.Edge then [ "from"; "to" ]
+    else [ "link" ]
 
 /// The references that point at nothing, each with the element that makes it, in reading order.
 let broken (document: Element) : (string * Element) list =

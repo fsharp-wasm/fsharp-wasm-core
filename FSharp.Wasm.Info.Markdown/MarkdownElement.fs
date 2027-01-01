@@ -47,12 +47,12 @@ let private alignment (a: Align) =
     | Align.End -> Text "end"
 
 /// What a box says of itself, in the order it is written.
-let private BoxWords = [ "fill"; "stroke"; "line"; "pad"; "width"; "height" ]
+let private BoxWords = [ "name"; "fill"; "stroke"; "line"; "pad"; "width"; "height" ]
 
 let private number (s: string) =
     s <> "" && s <> "." && s |> Seq.forall (fun c -> Char.IsDigit c || c = '.') && (s |> Seq.filter ((=) '.') |> Seq.length) <= 1
 
-/// `::: columns`, `::: box ellipse fill=#eef width=2`; a name of its own is a group without an outline that keeps it.
+/// `::: columns`, `::: box ellipse fill=#eef width=2`, `::: diagram right`; a name of its own is a group without an outline that keeps it.
 let private divided (info: string) (kids: Element list) : Element =
     let prop (word: string) =
         match word.IndexOf '=' with
@@ -64,12 +64,48 @@ let private divided (info: string) (kids: Element list) : Element =
         let props = own @ List.map prop words |> List.distinctBy fst
         Element.node (if name = "columns" then Kind.Columns else Kind.Box) props kids
     match info.Split([| ' ' |], StringSplitOptions.RemoveEmptyEntries) |> List.ofArray with
+    | "diagram" :: words -> Element.node Kind.Diagram [ word "direction" (if List.contains "right" words then "right" else "") ] kids
     | ("columns" | "box" as name) :: words -> kind name words []
     | name :: words -> kind name words [ "class", Text name; "shape", Text "none" ]
     | [] -> Element.node Kind.Box [ "shape", Text "none" ] kids
 
+/// `a -> b: words`, a link of a diagram from the box named `a` to the one named `b`; none for any other line.
+let private link (text: string) (line: int) (col: int) : Element voption =
+    let name (s: string) = s <> "" && s |> Seq.forall (fun c -> Char.IsLetterOrDigit c || c = '-' || c = '_')
+    match text.IndexOf "->" with
+    | -1 -> ValueNone
+    | at ->
+        let rest = text.Substring(at + 2)
+        let colon = rest.IndexOf ':'
+        let source = text.Substring(0, at).Trim()
+        let target = (if colon < 0 then rest else rest.Substring(0, colon)).Trim()
+        let label = if colon < 0 then "" else rest.Substring(colon + 1).Trim()
+        if not (name source && name target) then ValueNone
+        else
+            let words = if label = "" then [] else [ Element.text label |> Element.at line (col + text.LastIndexOf label) ]
+            Element.node Kind.Edge [ "from", Text("#" + source); "to", Text("#" + target) ] words |> Element.at line col |> ValueSome
+
+/// The links of a paragraph each of whose lines is one.
+let private links (runs: Run list) : Element list voption =
+    let lines =
+        List.foldBack (fun (e: Element) (lines: Element list list) ->
+            match lines with
+            | _ when e.Kind = Kind.Break -> [] :: lines
+            | line :: rest -> (e :: line) :: rest
+            | [] -> [ [ e ] ]) (inlines runs) [ [] ]
+    let read =
+        lines
+        |> List.map (function
+            | (first: Element) :: _ as line ->
+                let at = match first.Origin with ValueSome o -> struct (o.Line, o.Col) | ValueNone -> struct (0, 0)
+                let struct (row, col) = at
+                link (line |> List.map Element.plainText |> String.concat "") row col
+            | [] -> ValueNone)
+    if read |> List.forall (fun l -> l.IsSome) then ValueSome [ for l in read -> l.Value ] else ValueNone
+
 /// The first line of a div as it is written for an element.
 let private divWords (e: Element) : string =
+    if e.Kind = Kind.Diagram then (if Element.str "direction" e = "right" then "diagram right" else "diagram") else
     let named = Element.str "class" e
     let shape = Element.str "shape" e
     let first = if e.Kind = Kind.Columns then "columns" elif named <> "" then named else "box"
@@ -99,6 +135,12 @@ let rec private block (n: Node) : Element =
             Element.node Kind.Table [] (List.map row (header :: rows))
         | Rule -> Element.leaf Kind.Rule []
         | FrontMatter lines -> Element.node Kind.FrontMatter [] (verbatim lines (n.First + 1))
+        | Div(info, nodes) when info = "diagram" || info.StartsWith "diagram " ->
+            let read (node: Node) =
+                match node.Block with
+                | Paragraph runs -> (match links runs with ValueSome found -> found | ValueNone -> [ block node ])
+                | _ -> [ block node ]
+            divided info (List.collect read nodes)
         | Div(info, nodes) -> divided info (List.map block nodes)
     Element.over n.First n.Last element
 
@@ -243,6 +285,15 @@ let rec private blockText (marker: string) (e: Element) : string =
     | Kind.Rule -> "***"
     | Kind.Columns
     | Kind.Box -> "::: " + divWords e + "\n" + blocks e.Kids + "\n:::"
+    // the boxes, then the links, a line each
+    | Kind.Diagram ->
+        let edges, boxes = e.Kids |> List.partition (fun k -> k.Kind = Kind.Edge)
+        let parts = [ if not boxes.IsEmpty then yield blocks boxes
+                      if not edges.IsEmpty then yield edges |> List.map (blockText "-") |> String.concat "\n" ]
+        "::: " + divWords e + "\n" + String.concat "\n\n" parts + "\n:::"
+    | Kind.Edge ->
+        let label = Element.plainText e
+        (Element.str "from" e).TrimStart('#') + " -> " + (Element.str "to" e).TrimStart('#') + (if label = "" then "" else ": " + Escape.text false label)
     | Kind.FrontMatter -> "---\n" + Element.plainText e + "\n---"
     | Kind.Doc -> blocks e.Kids
     | _ -> guarded (line false [ e ])

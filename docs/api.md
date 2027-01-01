@@ -32,6 +32,7 @@ Client.call api toggleTodo 3 () (fun (answer: Result<Todo, Fault>) -> ...)
 | `Codec<'T>` | how a type is a JSON value: written, read and described as a JSON Schema, from one definition. `string`, `bool`, `int`, `int64` (up to 2^53), `float`, `unit`, `json`, `list`, `array`, `map`, `nullable`, `choice`, `union`, `convert`, `refine`, `record<'R>` with `field`, `optional`, `withDefault`; `patch` applies a JSON Merge Patch and reads the result again |
 | `Issue` | what is wrong and where (a JSON Pointer). A read reports every issue at once |
 | `Route<'A>` | `"/api/todos/{id}?since={since}"` with its parameters as a typed value; percent-encoding both ways |
+| `Url`, `Form` | percent-encoding; `application/x-www-form-urlencoded` fields: queries, form bodies, what a redirect brings back |
 | `Endpoint<'A, 'I, 'O>` | name, method, route, input and output codec, status |
 | `Api` | `on` (a handler), `serve` (a request: 404 is the caller's, 405, 400 with the issues), `invoke` (a call by name with its arguments as one object) |
 | `Client` | `call`: continuation style, since a compiled module cannot wait for a promise |

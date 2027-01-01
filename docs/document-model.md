@@ -72,6 +72,7 @@ the text it is.
 | `chart` | `of`, with `series`, `axis` and `note` children (below) | XLSX, PPTX, authors | with the plots session |
 | `embed` | `type` (the application's), `src` | any | when a consumer asks |
 | `page`, `frame` | `x`, `y`, `w`, `h`, `rotate` for what is placed, not flowed | PPTX, designers | widget editor |
+| `diagram`, `edge` | `direction` (`right`, else top down); `from`, `to` (`#name` of a box), the label as text | Markdown (`::: diagram`), authors | plan editor |
 | `columns`, `box` | `width` of a column (its share); `shape` (`rect`, `round`, `ellipse`, `diamond`, `none`), `fill`, `stroke`, `line`, `pad`, `height` | Markdown (`:::`), authors | plan editor |
 
 `name` is only ever what a reference points at; what a `field` asks for is its `key`, so that `{{school}}` can stand twice.
@@ -151,6 +152,30 @@ A name of its own (`::: aside`) is a group without an outline that keeps its nam
 (PDF, screen) gives shapes as paths and puts the text of an ellipse or a diamond in the rectangle inside it, centred; columns narrower than nine times the size of the text stand one under the other, and a
 row of columns or a framed box is not cut at the foot of a page.  `DocxWrite.write`
 makes them tables: Word has no flowing ellipse, so a shaped box is a framed cell there.  `DocxWrite.revise` changes their text in place, as that of any table.
+
+### Diagrams
+
+A `diagram` is boxes (any block with a `name`) and `edge`s between them.  In Markdown:
+
+```
+::: diagram right
+::: box round name=draft
+Draft
+:::
+
+::: box diamond name=check
+Checked?
+:::
+
+draft -> check
+check -> draft: no
+:::
+```
+
+`Flow` sets each box as it sets any block, as wide as its words, so that their places in the source stay; **where** the boxes stand is not its own: `Flow.Host.Arrange` takes their sizes and
+the links and answers with places and ways (`Flow.Arrangement`).  The layered layout of `FSharp.Graphics.Diagrams.Layered` is the one to hand in; a link is a `Flow.Box.Arrow`, drawn by each
+writer with its own means, and a diagram wider than its place is made smaller.  Without a layout (`PdfWrite.render`, `DocxWrite`) it is written flat: the boxes, then a line for each link.
+A link to a name that is not there is one of `Names.broken`.
 
 It lives in core (`FSharp.Wasm.Info.Flow`), because an application that only hands out a PDF must not need graphics.  `DocumentView` draws the boxes as a `Scene` (SVG follows from `Scene.Svg`) and an
 `Object` live, by its kind; `PdfWrite` writes boxes, so for paper graphics hands in `Draw`, lowering a `Scene` as `Svg` does (gradients flattened to one colour at first).  That is how a chart reaches a

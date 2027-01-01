@@ -749,6 +749,7 @@ module DocxWrite =
                 | ValueNone -> []
             let shade = match fill with ValueSome c -> [ el "w:shd" [ "w:val", "clear"; "w:fill", c ] [] ] | ValueNone -> []
             [ grid [ 1.0 ] sides [ shade, List.collect (blocks parts names quoted) node.Kids ]; paragraph [] [] ]
+        | Kind.Diagram -> List.collect (blocks parts names quoted) (DiagramElement.flat node)
         | Kind.Rule when Element.str "set" node = "space" -> [ paragraph [] [] ]
         | Kind.Rule when Element.str "set" node = "sign" ->
             [ paragraph [ el "w:spacing" [ "w:before", "600"; "w:after", "0" ] []; el "w:ind" [ "w:right", "5400" ] []; lined "top" ] (runsOf parts false node.Kids) ]
