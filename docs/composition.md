@@ -16,7 +16,7 @@ three meet in one element.
 | A chart that reads a table by name | `ChartElement` (graphics), `Flow.Host.Draw` / `Size` | the first embed by reference |
 | A layout from whoever has one | `Flow.Host.Arrange` | core asks, graphics answers |
 | References between nodes, and all of them as edges | `Graph.Doc`: `Atom.Ref`, `Links` | within one `Doc` |
-| Calcs that find that they read each other, and take the value of a cycle | `Graph.Engine` | **the cycle guard; do not write a second** |
+| Calcs that find that they read each other, and take the value of a cycle | `Graph.Engine` | formulas; **not** embeds (below) |
 | A program whose toolkit messages are lifted into the application's | `FSharp.Gui.Program` (`Lift`, `Unlift`), `Ui<'Msg>` is a record | a child view needs no new type |
 
 Missing: a kind that embeds another document, a resolver between documents, a program inside a program as one call, and ids that stay apart when the same view stands twice.
@@ -30,8 +30,10 @@ Missing: a kind that embeds another document, a resolver between documents, a pr
 
 - An element `embed`: `of` is `#name` (this document) or `document#name`; `as` picks a view where the kind of the target has more than one.  Its kids are empty: nothing is copied.
 - A resolver, as charts have one: `string -> Element voption`.  The application says where documents are (a `Store` key, a server).  Core knows no storage.
-- Reading through embeds is one calc per target in `Graph.Engine`.  A target that is being read already is a cycle: the place shows the name and that it is one, and the read ends.
-- An edit goes to the **target's** `Doc` and history.  Every place that embeds it reads the new value because its calc reads the target.  The embedding document's history holds the name only.
+- The expansion walks a **path** and stops where a target is already on it: that place shows the name as a link.  A embeds B embeds A: A shows B, B shows a link to A, and A may still be
+  entered from there.  (`Graph.Engine`'s cycle detection gives every cell of a cycle the cycle's value, so A and B would both show nothing: it is not the guard for this.  An earlier text of
+  this page said it was.)
+- An edit goes to the **target's** `Doc` and history.  Every place that embeds it reads the new value.  The embedding document's history holds the name only.
 - `Names.broken` reports an `of` that leads nowhere.  What is embedded has no source lines here (`From.Line = -1`, as a drawing): a press on it opens the target.
 
 ## 2. Screen (gui#20)
@@ -44,7 +46,9 @@ let area (ui: Ui<'m>) (id: string) (wrap: 'c -> 'm) (child: Program<'cm, 'c>) (s
     |> Scene.scoped id
 ```
 
-- The parent keeps the child's model (keyed by the path of the area) and routes one message: `Child(path, msg)` to `child.Update`.  A message reaches its path and nothing else.
+- The parent keeps the child's model and routes one message: `Child(path, msg)` to `child.Update`.  A message reaches its path and nothing else.  That model is **view state only** (scroll,
+  selection); the content is read from the target, or two areas on one target would drift apart.  The path is that of the embed **nodes**, not of the targets: the same target twice is two areas.
+- **An edit has no way out yet.**  `Program.Update` is `Model -> Msg -> Model`: a child cannot hand an operation to the target's `Doc`.  To be decided before `area` is written.
 - There stays one `UiState`, the host's.  `within` shows a child its own ids; `scoped` prefixes the ids of what it draws.  **This is the real work**: focus order, reveal, the semantic
   tree and `Program.Focus` go by ids.  Whether a scene's ids can be rewritten without a walk per frame is to be measured first.
 - A child takes the parent's theme and clock (`ui.Time`) and the size it is given; `Fit` and `Theme` of its program are for when it is the whole window.
