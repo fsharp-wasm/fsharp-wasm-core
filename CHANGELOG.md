@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.10-preview] - 2027-01-01
+
+### Changed
+
+- 2027-01-01: `FSharp.Wasm.Elmish` is **packed from this release** (0.2.9 had it in the tree with `IsPackable=false`, no consumer yet): its first consumer is the accounting page, through `FSharp.Gui.Host.ofCore` (fsharp-wasm-core#32).
+
 ### Added
 - 2027-01-01: `FSharp.Wasm.Edit.Editor`: a multi-line editor without a widget (docs/edit.md): undo and redo, `Command`s as data (keys, find and replace, move and double lines, marks around a selection, cut), Up and Down by the rows a view names.
 
