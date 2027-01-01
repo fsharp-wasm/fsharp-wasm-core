@@ -1,7 +1,7 @@
 # One Elmish loop (characterisation, 2027-01-01)
 
 Issue: fsharp-wasm-core#32 (row 2 of `fsharp-wasm/docs/sdk-reorg.md`).  This is step 1 and 2 of `consolidation.md`: what exists, what each copy can say, who uses it.
-Nothing is changed by this page.  Everything below was read from the `develop` checkouts of 2027-01-01.
+Nothing is changed by this page.  Everything below was read from the `develop` checkouts of 2027-01-01.  Answer of the Documents session (2027-01-01): `area` uses `Update`, `Lift`, `Unlift`, `View` and `Focus` (mapped into its id scope) of `FSharp.Gui.Program` and `Ui<'Msg>` as a record, and no `Cmd` for now; so `Program` and `Ui` stay as they are.
 
 ## 1. The three loops
 
@@ -79,3 +79,27 @@ module Cmd = none | batch | emit | after | call | map | flatten | ofFunction
 ## 6. Characterisation before merging (step 2)
 
 Tests to write first, running on both sides: (a) the six `teaTests` cases against the core `step`; (b) `Cmd.flatten`/`map` laws (`map id = id`, `flatten (batch [a;b]) = flatten a @ flatten b`); (c) `Emit` chains terminate in order; (d) the same `update` function gives the same model under the headless runner, the Gui `Host` and the DOM loop (the ElmishTests of the runtime never ran a loop: this is the missing test).
+
+## 7. Slice 1 (2027-01-01): the library
+
+`FSharp.Wasm.Elmish` (`Elmish.fs`, 120 lines): `Cmd`, `Sub`, `Program`, `Cmd.map`/`flatten`/`asked`, `Sub.map`/`diff`, `Program.ofUpdate`/`init`/`step`/`stepLimit`.  15 checks (`tests/FSharp.Wasm.Libs.Tests/ElmishTests.fs`, shared by the WasmGC project).
+Measured 2027-01-01: the .NET suite of the core, 601 of 601 pass; the 15 checks compiled alone with the released tool `FSharp.Wasm.Cli` 0.2.7-preview and run in Node: 15 of 15 pass.  **Not measured:** the whole WasmGC suite of the core: with the released 0.2.7 the compile of the 172 files did not finish in 36 minutes (one core at 100 %, memory constant), with and without the new project it was not tried; the compiler's own CI is the check.
+A finding of the characterisation: a union that holds functions (`Call`, `Run`) has no equality, so "a test reads it" needs a projection: `Cmd.asked` gives `Asked<'Msg>` (service and request, without the reply function), comparable when the message is.  `Tea`'s union had the same property and its tests never compared commands.
+The library has no consumer yet: slice 2 (a second `Host` constructor over a core program) and slice 3 (Tea and Browser.Elmish forward here; the widget editor and the accounting grid take `Cmd` from it) are its first ones, per AGENTS.md 14.
+
+## 8. How the three old ones end (2027-01-01, the coordinator's conditions)
+
+The goal is one loop, not a fourth; so each old one has an exit, and none is deleted by a session (deleting a package is the maintainer's go, asked by the coordinator per package when its consumers are gone).
+
+| old | ends like this | step |
+|---|---|---|
+| `FSharp.Graphics.Tea` | the 5 projects that reference it use it for the type `Cmd` and `Cmd.none` only (widget editor and accounting grid in code; saas, workflow editor and storefront by reference): they move onto `FSharp.Wasm.Elmish`'s `Cmd`/`Cmd.none` (mechanical), Tea's `Runtime` (headless frames) moves to a test helper of graphics that runs a core `Program`; then Tea is a package with no consumer | slice 2 (the move), the deletion asks the maintainer |
+| `Browser.Elmish` | its 8 runtime demos and 5 tests move onto the core `Program`; its `Update: Msg -> Model` (reversed) is **not kept**; the DOM `render` stays in the runtime as the renderer of a core program; then the module has no consumer | slice 3 |
+| `FSharp.Gui.Program` | keeps **every field** and `Ui<'Msg>` as a record; gains a second `Host` constructor over a core program now; later becomes a thin adapter over the new loop (its `Update` is `Program.ofUpdate`) | slice 2 (constructor), later (adapter) |
+
+**The first consumer of the new project** (AGENTS.md 14): the **widget editor** (`fsharp-wasm-ide`) and the **accounting grid** take `Cmd` from it in slice 2: both already return `Model * Cmd<Msg>` from `update` and drop the `Cmd` in their host (`let after, _ = Model.update ...`), so moving them is a change of an `open` and shows that the type fits; the Gui `Host` constructor is the second.  Chosen because they are the only applications whose own code says `Cmd` today; Lumen and the workflow editor have no `Cmd` to move.  Until a platform release carries the package, the move is built against the latest state (`latest.sh`, AGENTS.md 16) and is a commit of its own in each repository.
+
+## 9. Why commands as data, and what it costs
+
+Today an application gets its effects through `Env`, a record of functions that its pure `update env model msg` calls (storage, clock, network): it is simple and it runs.  What it cannot do: (1) **replay a run**: the messages of a session can be journalled (`Persist.Journal`) and played again, but the effects that `update` *did* are not in the journal, so a replay either does them again or needs a second fake `Env`; a `Cmd` is a value, so a run is `(messages, commands asked)` and both are data; (2) **tests that read what an update asked** (`Cmd.asked`) instead of building a fake `Env` per test; (3) **one host-independent interpreter** for timers and requests instead of every application wiring its own; (4) **child programs** (`area`) lift commands with `Cmd.map`, which a function record cannot do.
+The cost of moving an application from `Env` to `Cmd`: its `update` changes from `Model -> Msg -> Model` (effects called inside) to `Model -> Msg -> Model * Cmd<Msg>` (effects returned), and each effect gets a message for its answer (the answer used to be the return value of the call).  For an effect that is a plain read of something that cannot fail (a clock, a measure of text) the `Env` stays: it is not an effect, it is an input.  Only the effects that happen later (a request, a timer, a storage write that can fail) become commands.  None of the 7 applications is asked to move in slice 1 or 2; which one moves first is decided with its owner, measured by how many `Env` functions are such effects.
