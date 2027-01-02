@@ -8,6 +8,7 @@ All notable changes to this project are documented here.
 
 ### Added
 - 2027-01-02: `SecretName.forSending` and `forSigning` (`FSharp.Wasm.Secrets`, #57): the names under which a module host uses a secret without the module seeing it (docs/sealing.md).
+- 2027-01-02: **`FSharp.Wasm.Nav`** (#61, docs/navigation.md, slice 1): a place is a path of steps (`Node(doc, id)` or `Range(axis, lo, hi)`), a `Trail` has enter, leave, jump, back, forward (limit 100) and one history entry per zoom gesture, a place is checked against the data (`Place.check`, `say`, `nearest`, `Trail.repair`) and written as a link by names (`Place.link`, `ofLink`). The type is `Nav.Place`, not `Edit.Place` (an insertion point). 13 checks, .NET and WasmGC.
 
 ## [0.2.12-preview] - 2027-01-02
 

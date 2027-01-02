@@ -22,6 +22,7 @@
     <Compile Include="DesignTests.fs" />
     <Compile Include="ActorsTests.fs" />
     <Compile Include="ElmishTests.fs" />
+    <Compile Include="NavTests.fs" />
     <Compile Include="PersistTests.fs" />
     <Compile Include="SimTests.fs" />
     <Compile Include="ParseTests.fs" />
@@ -61,6 +62,7 @@
     <ProjectReference Include="../../FSharp.Wasm.Design/FSharp.Wasm.Design.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Actors/FSharp.Wasm.Actors.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Elmish/FSharp.Wasm.Elmish.fsproj" />
+    <ProjectReference Include="../../FSharp.Wasm.Nav/FSharp.Wasm.Nav.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Persist/FSharp.Wasm.Persist.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Api/FSharp.Wasm.Api.fsproj" />
     <ProjectReference Include="../../FSharp.Wasm.Store/FSharp.Wasm.Store.fsproj" />

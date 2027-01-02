@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Nav: where the focus is in an application, as data.  A place is a path of steps (a node in its parent, or a zoomed range), a trail is a place with its back and forward,
+       and a place is checked against the data and written as a link by names.  No geometry, no widgets, no document type: what can be entered from a place is a function that the host gives
+       (for a Graph.Doc, a few lines).  The new type is called Place in its own namespace; Edit.Place (Before/After/Into) is an insertion point and is another thing (docs/navigation.md).
+       Runs under .NET and as WasmGC and is tested both ways (tests/FSharp.Wasm.Libs.Tests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <!-- packed with its first consumers (AGENTS.md 14): the GUI drill-down (gui#21) and the school application (teach#21) -->
+    <IsPackable>true</IsPackable>
+    <Description>Where the focus is, as data: a place is a path of steps, with enter, leave, jump, back and forward, a check against the data and a link by names. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>navigation;place;history</PackageTags>
+    <RootNamespace>FSharp.Wasm.Nav</RootNamespace>
+    <PackageId>FSharp.Wasm.Nav</PackageId>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Nav.fs" />
+  </ItemGroup>
+</Project>
