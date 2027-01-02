@@ -51,6 +51,9 @@ let private workbook =
             Expect.equal (Xlsx.sheetName "a/b:c*d") "a b c d" "forbidden characters"
             Expect.equal (Xlsx.sheetName (String.replicate 40 "x")).Length 31 "length"
             Expect.equal (Xml.escape "<a & \"b\">") "&lt;a &amp; &quot;b&quot;&gt;" "escaped"
+            Expect.equal (Xml.escape "x' onclick='y") "x&#39; onclick=&#39;y" "a single-quoted attribute cannot be left"
+            Expect.equal (Xml.escape "a\u0001b\tc\u007f") "ab\tc\u007f" "the controls XML forbids are left out, tab kept"
+            Expect.equal (FSharp.Wasm.Ui.Html.escape "x' <&>\"\u0002") (Xml.escape "x' <&>\"\u0002") "Html.escape is the same function"
         testCase "what is written as a ZIP is read back, CRC checked" <| fun () ->
             Expect.equal (Zip.crc32 (Encoding.UTF8.GetBytes "123456789")) 0xCBF43926u "the check value"
             let members = [ "a.txt", Encoding.UTF8.GetBytes "alpha"; "dir/ü.bin", [| 0uy; 255uy |]; "empty", [||] ]

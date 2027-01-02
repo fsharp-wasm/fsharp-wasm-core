@@ -8,6 +8,14 @@ type Cipher =
       /// name, sealed text -> plain text; `Error` under another name, without its key, or when a character of it changed
       Open: string -> string -> (Result<string, string> -> unit) -> unit }
 
+/// HMAC-SHA-256 with a key that is sealed under `SecretName.forSigning` and has at least 32 bytes: the key is opened where it is used, never handed to
+/// the caller.  In a module: `{ Sign = Host.secretSign; Verify = Host.secretVerify }`.
+type Signer =
+    { /// name, sealed key, text -> signature (base64url)
+      Sign: string -> string -> string -> (Result<string, string> -> unit) -> unit
+      /// name, sealed key, text, signature -> whether it is the one of this key over this text
+      Verify: string -> string -> string -> string -> (Result<bool, string> -> unit) -> unit }
+
 /// The sealed text, `s1.<key id>.<iv>.<cipher and tag>` (base64url), with "fw-secret/1\n<key id>\n<name>" as associated data: what an application stores.
 module Sealed =
 
@@ -19,6 +27,16 @@ module Sealed =
 
     /// Which key sealed a text: an old key is removed once no stored value names it.
     let keyId (text: string) : string option = parse text |> Option.map (fun (key, _, _) -> key)
+
+/// What a module host may use a secret for is part of its name, which the sealed text is bound to (docs/sealing.md): a value sealed under one of these does
+/// not open in a module, and under no other name.  Every other name opens.
+module SecretName =
+
+    /// For a header of a request to `origin` ("https://api.example.com"), which the host fills (`Host.sendWith` of the server layer).
+    let forSending (origin: string) (name: string) : string = "use:send:" + origin + "|" + name
+
+    /// For HMAC-SHA-256 signatures that the host makes and checks (`Host.secretSign`, `Host.secretVerify`).
+    let forSigning (name: string) : string = "use:sign|" + name
 
 module Secrets =
 

@@ -22,8 +22,8 @@ export RestoreAdditionalProjectSources="$FEED"   # a layer that sits on others (
 export FSHARP_GRAPHICS_DIR="${FSHARP_GRAPHICS_DIR:-$BESIDE/fsharp-wasm-graphics}"
 packed=()
 # What a layer is built on: the packages of these come first, and a layer that is built on the repository you stand in is not packed (it would need what you are changing).
-declare -A NEEDS=([glyph]="" [graphics]="core glyph" [gui]="core graphics" [runtime]="core" [backend]="core" [finance]="core" [wasmecto]="core" [core]="")
-declare -A REPO=([core]=fsharp-wasm-core [glyph]=fsharp-glyph-aura [graphics]=fsharp-wasm-graphics [gui]=fsharp-wasm-gui [runtime]=fsharp-wasm-runtime [backend]=fsharp-wasm-backend [finance]=fsharp-wasm-finance-connectors [wasmecto]=fsharp-wasmecto)
+declare -A NEEDS=([glyph]="" [graphics]="core glyph" [gui]="core graphics" [runtime]="core" [backend]="core" [auth]="core" [finance]="core" [wasmecto]="core" [core]="")
+declare -A REPO=([core]=fsharp-wasm-core [glyph]=fsharp-glyph-aura [graphics]=fsharp-wasm-graphics [gui]=fsharp-wasm-gui [runtime]=fsharp-wasm-runtime [backend]=fsharp-wasm-backend [auth]=fsharp-wasm-auth [finance]=fsharp-wasm-finance-connectors [wasmecto]=fsharp-wasmecto)
 SELF_LAYER=""; for l in "${!REPO[@]}"; do [[ -n "${FW_SELF:-}" && "$(basename "$FW_SELF")" == "${REPO[$l]}" ]] && SELF_LAYER="$l"; done
 builds_on() { local l="$1" t="$2" n; for n in ${NEEDS[$l]}; do [[ "$n" == "$t" ]] && return 0; builds_on "$n" "$t" && return 0; done; return 1; }
 pack() {   # <name> <checkout>: its own pack script, then what it made into the feed
@@ -43,6 +43,7 @@ pack graphics  "$FSHARP_GRAPHICS_DIR"
 pack gui       "${FSHARP_GUI_DIR:-$BESIDE/fsharp-wasm-gui}"
 pack runtime   "${FSHARP_RUNTIME_DIR:-$BESIDE/fsharp-wasm-runtime}"
 pack backend   "${FSHARP_BACKEND_DIR:-$BESIDE/fsharp-wasm-backend}"
+pack auth      "${FSHARP_AUTH_DIR:-$BESIDE/fsharp-wasm-auth}"
 pack finance   "${FSHARP_FINANCE_DIR:-$BESIDE/fsharp-wasm-finance-connectors}"
 pack wasmecto  "${FSHARP_WASMECTO_DIR:-$BESIDE/fsharp-wasmecto}"
 echo "ok: ${#packed[@]} layers, $(ls "$FEED"/*."$VERSION".nupkg | wc -l) packages"

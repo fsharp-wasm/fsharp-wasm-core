@@ -78,3 +78,22 @@ The accounting grid's rows and columns are the same model: folding a group is **
 ## Reviewed, and what was corrected (2027-01-01)
 
 The document editor session read this against `composition.md` and found: the cycle guard of an embed is **the path** (do not expand a target already on it; entering stays allowed), not `Graph.Engine`, which gives every cell of a cycle the cycle's value and would empty both documents (fixed there, 763b7ce); a step is the node in its parent and not the target; across documents a step carries the Store key; saved and sent links go by key and name, not by id; a range is not an id (now a step of its own, coalesced); one place cannot say which areas are open (it says where the focus is).  Still open, and to be decided before `area` of gui#20: a child's `Program.Update` has no way to hand an edit to the target's `Doc`: the decision proposed by the coordinator is that **the update stays pure and the edit travels out as data** (an `Edit` operation addressed to the target's key) through the lift to the parent, which owns the documents and is the one writer.
+
+## Built: slice 1 of the place (core#61, 2027-01-02)
+
+`FSharp.Wasm.Nav` (`Nav.fs`, 150 lines, depends on Core only).  **Name:** the type is `Nav.Place`; `Edit.Place` (Before/After/Into) is an insertion point for a drop and stays as it is.
+
+| | |
+|---|---|
+| `Step` | `Node of doc * id` (id is text: a tree node id, a cell name; doc = Store key, "" for the document the path is in) or `Range of axis * lo * hi` |
+| `Place` | `{ Steps }`, root first; `Place.enter/leave/depth/last` |
+| `Entrances` | `Step list -> (string * Step) list`: what can be entered from a place, with names; **the host gives it** (for a `Graph.Doc`: the children of the last node). Nav knows no document type, so it needs no `Graph` and a list, a tree or a menu can use it |
+| `Trail` | `Now`, `Back`, `Forward`; `jump` (the same place is no entry), `enter`, `leave`, `back`, `forward`, `zoom` + `settle` (ticks of one gesture replace each other: one entry), `repair` after the data changed |
+| check | `Place.check data place` = None, or `{ At; Gone; Nearest }`; `Place.say` in words; `Place.nearest` |
+| words | `names`, `breadcrumb` (each name with the place it leads to), `speak` ("Accounting, 2027, B7, level 3") |
+| link | `Place.link` (names, `%2F` `%7E` `%25` escaped, a range is `~axis=lo..hi`), `Place.ofLink` resolves against the data and says the segment that names nothing |
+
+Decisions, open to the review of the Documents session: `Range` is valid when finite and ordered (it has no identity to check); names that repeat among siblings are told apart in the link by an ordinal (`Doc`, `Doc~2`; a node with no name is `~1`, `~2`), so the link of the second opens the second; "level n" is the depth (no "of m"); history is the trail's, the address bar and the browser's history are a host's (a later slice with `Browser.Location`).
+Not yet: the host functions for `Graph.Doc`, the accounting workbench and the document editor as consumers, the Tree modes (gui#21).
+
+Review of slice 1 by the Documents session (core#61), 2027-01-02, five faults, all fixed with a test each: (1) a pinch: the trailing run of `Range` steps holds one step per axis, so x and y ticks are two steps and one history entry; (2) zooming out is the same step with a wider range (a new history entry), not a level deeper; (3) equal names: `name~n`; (4) an unnamed node: `~n`, never the link of the root; (5) `ofLink` refuses a range that `check` would refuse (`Place.validRange`).  Also: `link` writes the nearest true place (no `node 9`), `tryLink` says when the place was not true; the float round trip of a range through a link is tested under WasmGC.
