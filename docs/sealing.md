@@ -21,7 +21,7 @@ Sealed.keyId sealed                                                          // 
 |---|---|---|
 | .NET | `Aes256.cipher spec` (`AesGcm`) | what the application passes: environment, the system's key store |
 | a module on Node, Bun, Deno, Cloudflare, Vercel, Netlify | `{ Seal = Host.seal; Open = Host.unseal }` (`FSharp.Wasm.Server.Host`), done by fsharp-wasm-edge `host/runtime/secrets.js` | the platform secret `FW_SECRET_KEYS`, read by the host alone |
-| browser | not built (next: `Browser.Vault` of the runtime with the name as associated data) | |
+| browser | not built ([design](#the-browser-adapter-design-2027-01-02-not-built)) | |
 
 **Sealed text:** `s1.<key id>.<iv>.<cipher and tag>` (base64url), a random 12-byte IV each time, associated data `fw-secret/1\n<key id>\n<name>`.  The name carries the scope (`tenant/flow/stripe`):
 a value copied to another tenant or credential does not open.  **Keys:** `"k2:<base64 of 32 bytes>,k1:<...>"`; the first seals, all open.  Rotation: put the new one first, `reseal`, remove the old one.
@@ -41,6 +41,56 @@ Not checked: a deployment with a real `FW_SECRET_KEYS`.
 | issue a token | key plain | key opened for the signature | the host signs |
 
 To use the slice the service has to change more than where it stores: its `Secret` port and the gate's token provider answer at once, and opening answers in a later turn.  Both need a continuation.
+
+## Next: the host does the operation (design, 2027-01-02, not built)
+
+The aim is that a credential or a signing key never enters the module.  Doing the operation in the host is not enough for that: while `secretOpen` opens any name, the module can ask for the value
+beside it.  So **what a secret may be used for is part of its name**, which the sealed text is bound to:
+
+| name | `unseal` | the host uses it for |
+|---|---|---|
+| `tenant/flow/crm` | opens | nothing |
+| `use:send:https://api.stripe.com\|tenant/flow/stripe` | refused | a header of a request to that origin |
+| `use:sign\|tenant/jwt-key` | refused | HMAC-SHA-256: make and check |
+
+The module cannot change the use: under another name the value does not open.  It can seal a new value under any name, which gives it nothing it does not have.
+
+```fsharp
+// a header whose value the host opens: (header, what stands before the value, name, sealed text)
+Host.sendWith [ "authorization", "Bearer ", name, sealedText ] "POST" url headers body answer
+Host.secretSign name sealedText signed answer                // base64url
+Host.secretVerify name sealedText signed signature answer    // bool, compared by Web Crypto
+```
+
+The rules of the host, each with a test that fails without it:
+
+- `secretOpen` refuses every name that starts with `use:`.
+- A secret for `send` goes to `https` and to exactly the origin of its name, or the request does not leave.  A redirect is not followed (as today).
+- **A failure says nothing of the value.**  Node's own message for a header value with a line break repeats the whole value (`Headers.append: "Bearer ..." is an invalid header value.`, measured
+  2027-01-02), and the host hands such messages to the module today.  With an injected secret the reason is a fixed text.
+- The same limits as today: 16 calls a request, 1 MiB, 10 s.
+
+What it still does not prevent: the module chooses path and body of a request to the allowed origin and reads the answer, so an origin that echoes headers gives the value back.  The origin is whoever
+saved the credential's to choose, never the flow's.
+
+For the Workflow service: saving a credential asks for its destination; its `send` passes the name and the sealed text on and never opens.  The gate's check becomes `secretVerify`, so its token
+provider has to answer later (a continuation).  Order: `sendWith` first (every provider credential), then sign and verify (the one JWT key).
+
+## The browser adapter (design, 2027-01-02, not built)
+
+A `Cipher` over `Browser.Vault` of the runtime, so that a program in a page has the same port:
+
+```fsharp
+Vault.cipher (key: Vault.Key) : Cipher     // in fsharp-wasm-runtime, which then depends on FSharp.Wasm.Secrets
+```
+
+- `vault.js` gets `sealNamed` and `openNamed`: the format of this page (`s1`, the same associated data) beside its `v1`, which stays for what is stored.  The key is the vault's non-extractable `CryptoKey`.
+- The key id: the salt of a passphrase key (base64url, 22 characters), so that a value says which vault sealed it; an adopted key has no salt and takes the id the application gives it.
+- `Error` when the vault is locked, under another name, or for another vault.
+- Tests: Chromium, and the same vector as .NET and the host open.
+
+It protects what a browser keeps or sends away.  It does not protect against script injected into the page while the vault is open, against the program itself, or against a weak passphrase.  A provider's
+key does not belong in a browser at all: it is sent once to the host, sealed there, and never read back.
 
 ## What it does not protect against
 
