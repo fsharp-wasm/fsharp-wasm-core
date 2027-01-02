@@ -26,15 +26,11 @@ type Col =
 type Layout = { Cols: Col[]; Months: int; Quarters: int; Years: int }
 
 module Calendar =
-    let monthNames : string[] = [| "Jan"; "Feb"; "Mar"; "Apr"; "May"; "Jun"; "Jul"; "Aug"; "Sep"; "Oct"; "Nov"; "Dec" |]
+    let monthNames : string[] = FSharp.Wasm.Data.Dates.monthNames
 
-    let isLeap (year: int) : bool = (year % 4 = 0 && year % 100 <> 0) || year % 400 = 0
+    let daysIn (year: int) (month: int) : int = FSharp.Wasm.Data.Dates.daysInMonth (FSharp.Wasm.Data.Dates.days (year, month, 1))
 
-    let daysIn (year: int) (month: int) : int =
-        match month with
-        | 2 -> if isLeap year then 29 else 28
-        | 4 | 6 | 9 | 11 -> 30
-        | _ -> 31
+    let isLeap (year: int) : bool = daysIn year 2 = 29
 
     /// The calendar year and month (1 to 12) of the month of a model (the first is 1).
     let at (startYear: int) (startMonth: int) (m: int) : int * int =
