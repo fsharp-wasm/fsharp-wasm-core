@@ -464,4 +464,29 @@ let history =
             Expect.equal timeline.Tape.Length 3 "the tape has the step, its undo and its redo"
     ]
 
-let suites = [ graph; history; markdown; templates; flow; diagrams; embeds ]
+let schema =
+    testList "Info.Schema" [
+        testCase "a table gives the fields of a kind in order, a new element and nothing for a kind it does not know" <| fun () ->
+            let table =
+                [ Schema.kind "ui.button" "Button" [ Schema.field "text" "Label" Schema.Line "say what happens"; Schema.field "variant" "Style" (Schema.Choice [ "primary", "Primary"; "ghost", "Ghost" ]) "" ] [ "text", Text "Button" ]
+                  Schema.kind "ui.divider" "Divider" [] [] ]
+            Expect.equal (Schema.fieldsOf table "ui.button" |> List.map (fun f -> f.Key)) [ "text"; "variant" ] "in order"
+            Expect.equal (Schema.fieldsOf table "ui.hologram") [] "no kind, no fields"
+            Expect.isTrue (Element.same (Schema.blank table "ui.button") (Element.leaf "ui.button" [ "text", Text "Button" ])) "defaults"
+            Expect.equal (Schema.blank table "ui.hologram").Kind "ui.hologram" "an unknown kind is still an element of that kind"
+            Expect.equal (Schema.choiceLabel [ "primary", "Primary" ] "primary") (Some "Primary") "a choice shows its text"
+        testCase "a property is checked against its field: choices, ranges, flags" <| fun () ->
+            let choice = Schema.field "align" "Alignment" (Schema.Choice [ "left", "Left"; "center", "Centre" ]) ""
+            let range = Schema.field "size" "Width" (Schema.Range(10, 100, "%")) ""
+            let flag = Schema.field "on" "On" Schema.Flag ""
+            Expect.equal (Schema.problem choice (Text "left")) None "a choice"
+            Expect.isSome (Schema.problem choice (Text "middle")) "not a choice"
+            Expect.equal (Schema.problem range (Num 50.0)) None "in range"
+            Expect.isSome (Schema.problem range (Num 5.0)) "below"
+            Expect.isSome (Schema.problem range (Num 50.5)) "not whole"
+            Expect.equal (Schema.problem flag (Bool true)) None "a flag"
+            Expect.isSome (Schema.problem flag (Num 1.0)) "a flag is a boolean"
+            Expect.equal (Schema.problem range Nil) None "a property that is not there is not wrong"
+    ]
+
+let suites = [ graph; history; schema; markdown; templates; flow; diagrams; embeds ]

@@ -9,6 +9,7 @@ All notable changes to this project are documented here.
 ## [0.2.11-preview] - 2027-01-02
 
 ### Added
+- 2027-01-02: `FSharp.Wasm.Info.Schema`: what an editor offers for each kind of element, as data (`KindSpec`: fields with label, `Input` = `Line`/`Area`/`Choice`/`Range`/`Flag`, help, defaults), with `fieldsOf`, `blank` and `problem` (a property checked against its field). Step 1 of fsharp-wasm-ide#14 (docs/editor-base.md); first consumer the newsletter designer's inspector.
 
 - 2027-01-01: `Graph.Timeline.TapeLimit`: the tape (every step of a session) forgets its oldest half when it holds twice the limit; default unlimited. The numbers of the entries go on. histories.md sec. 9 and 10; data-layer.md decision 3 says which history is for which model.
 - 2027-01-01: **`FSharp.Wasm.Data.Format`**: the one way to write a number (docs/number-format.md, graphics#28): amounts, counts, fixed decimals, percent, abbreviations (`short`, `tick`), with two named styles (`Ledger`: a comma between the thousands; `Chart`: a thin space) and one rule for a value that is not finite (a dash for NaN, `∞` and `-∞` for infinity, nothing in a field; a number too large for its digits is not written as another number). Half is rounded up, a negative that rounds to zero has no minus, and 999 999.5 is `1M`. `Frame.Format` forwards to it, `Forecast.Engine.format` and `Money` use it; what they wrote for infinity (a saturated integer) is now `∞`. Still to move: `Charts.Format`, `Plot.Fmt`, accounting's `Figures.money`, SCADA's `Draw.fmt` (which overflowed above 2 147 483 647 / 10).
