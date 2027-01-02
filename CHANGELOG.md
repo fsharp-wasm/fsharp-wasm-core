@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+- 2027-01-02: **`FSharp.Wasm.Secrets`** (#57, docs/sealing.md): a secret kept sealed. The port `Cipher`, the sealed text `s1.<key id>.<iv>.<cipher>` (AES-256-GCM, bound to a name), `Secrets.withSecret` and
+  `reseal`, and `Aes256` for .NET; a module has its host do it (`Host.seal` of the server layer). No key is ever in a module.
+
 ## [0.2.11-preview] - 2027-01-02
 
 ### Added
