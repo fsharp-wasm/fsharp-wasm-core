@@ -6,14 +6,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.12-preview] - 2027-01-02
+
 ### Added
 - 2027-01-02: **`FSharp.Wasm.Secrets`** (#57, docs/sealing.md): a secret kept sealed. The port `Cipher`, the sealed text `s1.<key id>.<iv>.<cipher>` (AES-256-GCM, bound to a name), `Secrets.withSecret` and
   `reseal`, and `Aes256` for .NET; a module has its host do it (`Host.seal` of the server layer). No key is ever in a module.
+- 2027-01-02: `FSharp.Wasm.Info.ElementJson`: an element as JSON and back (`{ kind, props, kids }`), the text form of the element tree that an editor saves. `FSharp.Wasm.Info` now references `FSharp.Wasm.Data`. Second user of the codec the widget editor wrote for itself (the newsletter's file, ide#14 step 4a).
 
 ## [0.2.11-preview] - 2027-01-02
 
 ### Added
-- 2027-01-02: `FSharp.Wasm.Info.ElementJson`: an element as JSON and back (`{ kind, props, kids }`), the text form of the element tree that an editor saves. `FSharp.Wasm.Info` now references `FSharp.Wasm.Data`. Second user of the codec the widget editor wrote for itself (the newsletter's file, ide#14 step 4a).
 - 2027-01-02: `FSharp.Wasm.Info.Schema`: what an editor offers for each kind of element, as data (`KindSpec`: fields with label, `Input` = `Line`/`Area`/`Choice`/`Range`/`Flag`, help, defaults), with `fieldsOf`, `blank` and `problem` (a property checked against its field). Step 1 of fsharp-wasm-ide#14 (docs/editor-base.md); first consumer the newsletter designer's inspector.
 
 - 2027-01-01: `Graph.Timeline.TapeLimit`: the tape (every step of a session) forgets its oldest half when it holds twice the limit; default unlimited. The numbers of the entries go on. histories.md sec. 9 and 10; data-layer.md decision 3 says which history is for which model.
