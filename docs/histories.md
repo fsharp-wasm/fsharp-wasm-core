@@ -82,3 +82,17 @@ So: **`Timeline` for an application whose model is a `Doc`; `Edit.History` for a
 ## 10. The tape is bounded on request (core, 2027-01-01)
 
 `Timeline.TapeLimit` (default: unlimited, so nothing changes for anyone): a tape that reaches twice the limit forgets its oldest half, the chains of the nodes are made again for what is kept, and the numbers of the entries go on (`Entry.Number` counts every step of the session).  `HistoryOf` then knows the kept entries only; the undo has its own `Limit` and is not touched.  Tested: 1000 steps with a limit of 100 hold between 100 and 200 entries, the last is number 1000, the chain of the node is the kept entries, the undo goes on after the start was forgotten (and the test fails when the trimming is switched off: 2 of 636).
+
+## 11. The third measured case: the newsletter designer (2027-01-02)
+
+`Newsletter.Studio` keeps `Edit.History<Snapshot { Doc; Profile }>` of whole-project `Replace [0]`, folded by key, bounded at 100, inside a **pure** model whose 87 tests (53 of the Studio) thread model values (`send [Undo] m1`, `m2`, `m3`).  Measured (.NET 10, `Sample.issue`: 10 blocks, 630 bytes of text; 100 distinct `EditField` steps): the log holds **87 232 bytes, 872 a step**, against about 1 KB for the document; it is bounded by its 100 steps and cannot grow.  Moving it to `Timeline` means a host that holds the timeline, an element encoding of `Document` and `Profile`, and rewriting ten undo tests and five that read `m.History.Past.Length` to thread a session: a patch log of this size would be perhaps half as big.
+
+So the rule of section 9 has **three measured cases**:
+
+| editor | model | log | per step | rule |
+|---|---|---|---|---|
+| widget editor | a page of elements (values) | was snapshots, whole page each | 568 / 1972 / 6760 bytes for 6 / 50 / 200 elements, growing with the page | **moved** to `Timeline` over a document (603 / 708 / 1054) |
+| workflow editor | a tree of items (values) | operations (`Insert`, `Remove`, `Replace`, `Many`), bounded at 50, tested directly | small (operations) | **stays** `Edit.History` |
+| newsletter designer | a document of blocks (values) | whole-project snapshots, bounded at 100 | 872 bytes for 10 blocks | **stays** `Edit.History`; moves when its file becomes a `Doc` (ide `docs/editor-base.md` step 4) |
+
+What decided the widget editor was not the type of its log but the **growth with the size of the page** and a log that nothing bounded by size; the newsletter's is bounded and small, and its tests are values.  (The coordinator agreed on 2027-01-02.)
