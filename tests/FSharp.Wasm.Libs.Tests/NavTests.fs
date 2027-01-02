@@ -48,12 +48,24 @@ let private trails =
             Expect.equal (Trail.back t).Now (at [ n 1 ]) "back to before the zoom"
             let t2 = t |> Trail.settle |> Trail.zoom "x" 30.0 70.0
             Expect.equal t2.Back.Length 2 "the next gesture is an entry of its own"
-            Expect.equal (Place.depth t2.Now) 3 "deeper"
+            Expect.equal (Place.depth t2.Now) 2 "and the same axis is the same step, not a level deeper"
         testCase "another axis, or another step, ends the gesture" <| fun () ->
             let t = Trail.start Place.root |> Trail.zoom "x" 0.0 1.0 |> Trail.zoom "y" 0.0 1.0
             Expect.equal (Place.depth t.Now) 2 "a second axis is a second step"
             let e = Trail.start Place.root |> Trail.zoom "x" 0.0 1.0 |> Trail.enter (n 1) |> Trail.zoom "x" 5.0 6.0
             Expect.equal (Place.depth e.Now) 3 "a zoom after an enter does not replace the step below"
+        testCase "a pinch ticks two axes and is still one step per axis and one history entry" <| fun () ->
+            let t = [ 1 .. 10 ] |> List.fold (fun t i -> t |> Trail.zoom "x" 0.0 (float i) |> Trail.zoom "y" 0.0 (float i)) (Trail.start Place.root)
+            Expect.equal (Place.depth t.Now) 2 "one step per axis"
+            Expect.equal t.Back.Length 1 "one entry"
+            Expect.equal t.Now (at [ Range("x", 0.0, 10.0); Range("y", 0.0, 10.0) ]) "the last ticks"
+            Expect.equal (Trail.back t).Now Place.root "back returns to where the pinch began"
+        testCase "zooming in and out of one axis is one step with another range, each gesture an entry" <| fun () ->
+            let t = Trail.start Place.root |> Trail.zoom "x" 2.0 3.0 |> Trail.settle |> Trail.zoom "x" 0.0 10.0
+            Expect.equal t.Now (at [ Range("x", 0.0, 10.0) ]) "wider, not deeper"
+            Expect.equal (Place.depth t.Now) 1 "depth 1"
+            Expect.equal t.Back.Length 2 "two gestures, two entries"
+            Expect.equal (Trail.back t).Now (at [ Range("x", 2.0, 3.0) ]) "back is the narrow view"
         testCase "back remembers at most `limit` places" <| fun () ->
             let t = [ 1 .. 150 ] |> List.fold (fun t i -> Trail.jump (at [ n i ]) t) (Trail.start Place.root)
             Expect.equal t.Back.Length Trail.limit "limit"
@@ -119,6 +131,36 @@ let private links =
             Expect.isTrue (match Place.ofLink data "Accounting/~x=1" with Error _ -> true | Ok _ -> false) "a range that is no range"
     ]
 
+let private twins = entrances [ 0, "Doc", 1; 0, "Doc", 2; 0, "", 3; 0, "", 4; 1, "Timeline", 10; 2, "Timeline", 20 ]
+
+let private faults =
+    testList "Nav.Link" [
+        testCase "two entrances with one name: the link of the second opens the second" <| fun () ->
+            let second = at [ n 2; n 20 ]
+            let text = Place.link twins second
+            Expect.equal text "Doc~2/Timeline" "the second of that name, then the only timeline there"
+            Expect.equal (Place.ofLink twins text) (Ok second) "resolved to the second"
+            Expect.equal (Place.link twins (at [ n 1 ])) "Doc" "the first stays plain"
+            Expect.equal (Place.ofLink twins "Doc") (Ok(at [ n 1 ])) "and opens the first"
+        testCase "a node with no name has a link that is not the root's" <| fun () ->
+            Expect.equal (Place.link twins (at [ n 3 ])) "~1" "the first unnamed"
+            Expect.equal (Place.link twins (at [ n 4 ])) "~2" "the second"
+            Expect.equal (Place.ofLink twins "~2") (Ok(at [ n 4 ])) "resolved"
+            Expect.equal (Place.ofLink twins "") (Ok Place.root) "empty is still the root"
+        testCase "a range that is not a range is not read: NaN, reversed, infinite" <| fun () ->
+            for text in [ "~x=NaN..1"; "~x=5..1"; "~x=0..Infinity" ] do
+                Expect.isTrue (match Place.ofLink data text with Error _ -> true | Ok _ -> false) text
+            Expect.equal (Place.ofLink data "~x=1..2") (Ok(at [ Range("x", 1.0, 2.0) ])) "a true one"
+        testCase "a place that is not true is written as its nearest true place, and tryLink says it is not" <| fun () ->
+            let broken = at [ n 1; n 99 ]
+            Expect.equal (Place.link data broken) "Accounting" "the nearest, not 'node 99'"
+            Expect.equal (Place.tryLink data broken) (Error { At = 1; Gone = n 99; Nearest = at [ n 1 ] }) "said"
+            Expect.equal (Place.tryLink data (at [ n 1 ])) (Ok "Accounting") "a true one"
+        testCase "a range of floats that are not short survives the link" <| fun () ->
+            let p = at [ Range("t", 0.1 + 0.2, 1.0 / 3.0 + 7.0) ]
+            Expect.equal (Place.ofLink data (Place.link data p)) (Ok p) "round trip"
+    ]
+
 let private repairs =
     testList "Nav.repair" [
         testCase "after the data changed the trail is true again: cut to what exists, doubles are one, the current place stays" <| fun () ->
@@ -130,4 +172,4 @@ let private repairs =
             Expect.equal (Place.check smaller r.Now) None "true"
     ]
 
-let suites = [ trails; places; links; repairs ]
+let suites = [ trails; places; links; faults; repairs ]

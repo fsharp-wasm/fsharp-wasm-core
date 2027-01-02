@@ -63,9 +63,12 @@ module Place =
         | [] -> "start, level 0"
         | ns -> String.Join(", ", ns) + ", level " + string (depth p)
 
+    /// A range is true when both ends are numbers, finite, and in order: it has no identity to look up.
+    let validRange (lo: float) (hi: float) : bool = not (Double.IsNaN lo || Double.IsNaN hi || Double.IsInfinity lo || Double.IsInfinity hi) && lo <= hi
+
     let private exists (data: Entrances) (before: Step list) (s: Step) : bool =
         match s with
-        | Range(_, lo, hi) -> not (Double.IsNaN lo || Double.IsNaN hi || Double.IsInfinity lo || Double.IsInfinity hi) && lo <= hi
+        | Range(_, lo, hi) -> validRange lo hi
         | Node _ -> data before |> List.exists (fun (_, e) -> e = s)
 
     /// The place against the data: None when every step can be entered where it stands, else the first step that cannot, and the nearest place that exists.
@@ -92,19 +95,38 @@ module Place =
             | '%' -> sb.Append("%25") |> ignore
             | '/' -> sb.Append("%2F") |> ignore
             | '~' -> sb.Append("%7E") |> ignore
+            | '=' -> sb.Append("%3D") |> ignore
             | _ -> sb.Append(c) |> ignore
         sb.ToString()
 
-    let private unescape (s: string) : string = s.Replace("%2F", "/").Replace("%7E", "~").Replace("%25", "%")
+    let private unescape (s: string) : string = s.Replace("%2F", "/").Replace("%7E", "~").Replace("%3D", "=").Replace("%25", "%")
 
-    /// The place as text, by names: `plans/rollout/timeline`; a range is `~axis=lo..hi`.  Ids are not written.
+    /// One segment for a node: its name, with `~n` when the name is not enough: the n-th of several siblings that are called the same (the first stays plain), and every node with no name (`~1`, `~2`: an empty segment would read as the root).
+    let private segment (data: Entrances) (before: Step list) (s: Step) : string =
+        let siblings = data before
+        let name = nameOf data before s
+        let same = siblings |> List.filter (fun (n, _) -> n = name) |> List.map snd
+        let k = (match List.tryFindIndex (fun e -> e = s) same with Some i -> i + 1 | None -> 1)
+        if name = "" then "~" + string k
+        elif k = 1 then escape name
+        else escape name + "~" + string k
+
+    /// The place as text, by names: `plans/rollout/timeline`; the second of two equal names is `timeline~2`, a node with no name `~1`; a range is `~axis=lo..hi`.  Ids are not written.
+    /// A place that is not true is written as its nearest true place (`tryLink` says so instead).
     let link (data: Entrances) (p: Place) : string =
+        let p = nearest data p
         prefixes p
         |> List.map (fun (before, s) ->
             match s with
             | Range(axis, lo, hi) -> "~" + escape axis + "=" + num lo + ".." + num hi
-            | Node _ -> escape (nameOf data before s))
+            | Node _ -> segment data before s)
         |> String.concat "/"
+
+    /// The link of a place that is true, else where it is not.
+    let tryLink (data: Entrances) (p: Place) : Result<string, Broken> =
+        match check data p with
+        | Some b -> Error b
+        | None -> Ok(link data p)
 
     let private parseRange (segment: string) : Step option =
         let body = segment.Substring 1
@@ -114,7 +136,7 @@ module Place =
         else
             let parse (t: string) = match Double.TryParse(t, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture) with | true, v -> Some v | _ -> None
             match parse (body.Substring(eq + 1, dots - eq - 1)), parse (body.Substring(dots + 2)) with
-            | Some lo, Some hi -> Some(Range(unescape (body.Substring(0, eq)), lo, hi))
+            | Some lo, Some hi when validRange lo hi -> Some(Range(unescape (body.Substring(0, eq)), lo, hi))
             | _ -> None
 
     /// The place that a link names, resolved against the data: each segment is looked up by name among what can be entered there (the first of equal names).
@@ -125,9 +147,14 @@ module Place =
             | [] -> Ok { Steps = List.rev acc }
             | seg :: more ->
                 let before = List.rev acc
+                let nth (name: string) (k: int) = data before |> List.filter (fun (n, _) -> n = name) |> List.tryItem (k - 1) |> Option.map snd
                 let step =
-                    if seg.StartsWith "~" then parseRange seg
-                    else data before |> List.tryFind (fun (name, _) -> name = unescape seg) |> Option.map snd
+                    if seg.StartsWith "~" && seg.Contains "=" then parseRange seg
+                    else
+                        let at = seg.LastIndexOf '~'
+                        match (if at < 0 then None else (match Int32.TryParse(seg.Substring(at + 1)) with | true, k when k >= 1 -> Some k | _ -> None)) with
+                        | Some k -> nth (unescape (seg.Substring(0, at))) k
+                        | None -> nth (unescape seg) 1
                 match step with
                 | Some s -> go (i + 1) (s :: acc) more
                 | None -> Error { At = i; Segment = seg; Nearest = { Steps = before } }
@@ -152,12 +179,18 @@ module Trail =
     let enter (step: Step) (t: Trail) : Trail = jump (Place.enter step t.Now) t
     let leave (t: Trail) : Trail = jump (Place.leave t.Now) t
 
-    /// One tick of a zoom gesture (a wheel tick, a drag): the first enters a `Range` step, the next ticks of the same axis replace it, so that back returns to where the zoom began.  `settle` ends the gesture.
+    /// One tick of a zoom gesture (a wheel tick, a pinch, a drag): the trailing run of `Range` steps of a place holds **one step per axis**, so a tick replaces its axis there (a pinch that ticks x and y stays two steps) and only an axis that is not there yet
+    /// is entered.  The ticks of one gesture are **one** history entry (back returns to where the gesture began); after `settle` the next gesture is a new entry again, and zooming out of an axis is the same step with a wider range, not a level deeper.
     let zoom (axis: string) (lo: float) (hi: float) (t: Trail) : Trail =
         let step = Range(axis, lo, hi)
-        match List.rev t.Now.Steps with
-        | Range(a, _, _) :: below when t.Zooming && a = axis -> { t with Now = { Steps = List.rev (step :: below) } }
-        | _ -> { enter step t with Zooming = true }
+        let steps = t.Now.Steps
+        let runStart = steps |> List.rev |> List.takeWhile (function Range _ -> true | _ -> false) |> List.length |> fun run -> List.length steps - run
+        let own = steps |> List.indexed |> List.tryFind (fun (i, s) -> i >= runStart && (match s with Range(a, _, _) -> a = axis | _ -> false))
+        let next =
+            match own with
+            | Some(i, _) -> { Steps = steps |> List.mapi (fun j s -> if j = i then step else s) }
+            | None -> Place.enter step t.Now
+        if t.Zooming then { t with Now = next } else { jump next t with Zooming = true }
 
     /// The gesture is over: the next zoom is an entry of its own.
     let settle (t: Trail) : Trail = { t with Zooming = false }
