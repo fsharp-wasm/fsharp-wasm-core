@@ -33,7 +33,7 @@ case $mode in
     echo "node_modules/@fsharp-wasm/runtime: made of $RUNTIME" >&2 ;;
   env)
     if $fetch; then   # the layers that are not beside: their develop, shallow (a contributor who cloned one repository, and CI)
-      for repo in fsharp-wasm-core fsharp-glyph-aura fsharp-wasm-graphics fsharp-wasm-gui fsharp-wasm-runtime fsharp-wasm-backend fsharp-wasmecto; do
+      for repo in fsharp-wasm-core fsharp-glyph-aura fsharp-wasm-graphics fsharp-wasm-gui fsharp-wasm-runtime fsharp-wasm-backend fsharp-wasm-auth fsharp-wasmecto; do
         [[ -d "$BESIDE/$repo" || "$SELF" -ef "$BESIDE/$repo" || "$(basename "$SELF")" == "$repo" ]] && continue
         git clone -q --depth 1 --branch "${FW_BRANCH:-develop}" "${FW_GIT_BASE:-https://github.com/fsharp-wasm}/$repo" "$BESIDE/$repo" >&2
       done
