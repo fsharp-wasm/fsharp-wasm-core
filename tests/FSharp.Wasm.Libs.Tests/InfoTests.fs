@@ -3,6 +3,7 @@
 module FSharp.Wasm.Libs.InfoTests
 
 open Wasmecto
+open FSharp.Wasm.Data
 open FSharp.Wasm.Graph
 open FSharp.Wasm.Info
 
@@ -489,4 +490,21 @@ let schema =
             Expect.equal (Schema.problem range Nil) None "a property that is not there is not wrong"
     ]
 
-let suites = [ graph; history; schema; markdown; templates; flow; diagrams; embeds ]
+let elementJson =
+    testList "Info.ElementJson" [
+        testCase "an element with every kind of property and nested children is written and read back the same" <| fun () ->
+            let e =
+                Element.node "page" [ "w", Num 420.0; "name", Text "Sign in"; "on", Bool true; "target", Ref 7 ]
+                    [ Element.leaf "box" [ "x", Num 1.5; "text", Text "a \"quoted\" line\nand ünï" ]
+                      Element.node "row" [] [ Element.leaf "cell" [ "n", Num -0.25 ] ] ]
+            let text = Json.stringify (ElementJson.toJson e)
+            match Json.parse text with
+            | Ok j -> Expect.isTrue (Element.same (ElementJson.ofJson j) e) "the same element"
+            | Error m -> failwith m
+        testCase "what is not an element of the format reads as an empty one, and a property of another shape is none" <| fun () ->
+            Expect.equal (ElementJson.ofJson (JObj [])).Kind "" "no kind"
+            let odd = ElementJson.ofJson (JObj [ "kind", JStr "x"; "props", JObj [ "a", JArr []; "b", JNum 1.0 ] ])
+            Expect.equal odd.Props [ "b", Num 1.0 ] "an array is no property"
+    ]
+
+let suites = [ graph; history; schema; elementJson; markdown; templates; flow; diagrams; embeds ]

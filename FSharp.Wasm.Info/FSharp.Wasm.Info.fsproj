@@ -16,10 +16,12 @@
     <ProjectReference Include="../FSharp.Wasm.Core/FSharp.Wasm.Core.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Graph/FSharp.Wasm.Graph.fsproj" />
     <ProjectReference Include="../FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
+    <ProjectReference Include="../FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Element.fs" />
     <Compile Include="Schema.fs" />
+    <Compile Include="ElementJson.fs" />
     <Compile Include="DiagramElement.fs" />
     <Compile Include="Names.fs" />
     <Compile Include="EmbedElement.fs" />
