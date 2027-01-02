@@ -6,10 +6,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.13-preview] - 2027-01-02
+
 ### Added
 - 2027-01-02: `Signer` and `Hmac256.signer` (`FSharp.Wasm.Secrets`, #57): HMAC-SHA-256 with a sealed key that the caller never gets; in a module it is `Host.secretSign` and `Host.secretVerify`.
 - 2027-01-02: `SecretName.forSending` and `forSigning` (`FSharp.Wasm.Secrets`, #57): the names under which a module host uses a secret without the module seeing it (docs/sealing.md).
 - 2027-01-02: **`FSharp.Wasm.Nav`** (#61, docs/navigation.md, slice 1): a place is a path of steps (`Node(doc, id)` or `Range(axis, lo, hi)`), a `Trail` has enter, leave, jump, back, forward (limit 100) and one history entry per zoom gesture, a place is checked against the data (`Place.check`, `say`, `nearest`, `Trail.repair`) and written as a link by names (`Place.link`, `ofLink`). The type is `Nav.Place`, not `Edit.Place` (an insertion point). 13 checks, .NET and WasmGC.
+
+### Changed
+
+- 2027-01-02: **one markup escaper** (duplicates-2 #4): `FSharp.Wasm.Data.Xml.escape` is the one: five entities (`&`, `<`, `>`, `"`, and `'` as `&#39;`) and the control characters that XML forbids are dropped; `Ui.Html.escape` forwards to it, and `FSharp.Wasm.Ui` now references `FSharp.Wasm.Data` (its first dependency).  Behaviour: HTML text loses control characters below U+0020 except tab, newline and carriage return (they were kept; they are not valid in HTML), and text written into an XLSX file gains `&#39;` for a single quote.  No caller emitted a single-quoted attribute, so no injection was possible before; the fault was latent.  Measured by the session that made it, 2027-01-02: core 648 of 648 under .NET and 636 of 636 as WebAssembly GC, three new checks.  The escapers of `FSharp.Graphics.Scene` (Svg) and of the SCADA demo follow with the next release.
+- 2027-01-02: `Forecast.Calendar` (`daysIn`, `isLeap`, `monthNames`) is `Data.Dates`: the leap rule is written once (duplicates-2 #6).  No change of results: 648 of 648.
 
 ## [0.2.12-preview] - 2027-01-02
 
