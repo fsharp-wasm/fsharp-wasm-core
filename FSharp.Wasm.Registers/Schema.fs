@@ -22,7 +22,9 @@ type Field<'s> =
       Kind: Kind<'s>
       /// a column of the table (the form has every field)
       InTable: bool
-      Required: bool }
+      Required: bool
+      /// a section of the form begins at this field, under this heading; "" none
+      Heading: string }
 
 /// Which records a derived column or a pivot reads: the value of a field, as text, is one of these (or none of them).
 type Condition =
@@ -79,7 +81,7 @@ type Register<'s, 'c> =
 
 /// The columns of a register.  Open it where the registers are declared.
 module Columns =
-    let private field (kind: Kind<'s>) (key: string) (label: string) : Field<'s> = { Key = key; Label = label; Kind = kind; InTable = true; Required = false }
+    let private field (kind: Kind<'s>) (key: string) (label: string) : Field<'s> = { Key = key; Label = label; Kind = kind; InTable = true; Required = false; Heading = "" }
     let line key label : Field<'s> = field Line key label
     let number key label : Field<'s> = field Number key label
     let amount key label : Field<'s> = field Amount key label
@@ -90,6 +92,8 @@ module Columns =
     /// in the form only
     let more (f: Field<'s>) = { f with InTable = false }
     let need (f: Field<'s>) = { f with Required = true }
+    /// the first field of a section of the form
+    let head (heading: string) (f: Field<'s>) = { f with Heading = heading }
 
 module Register =
     /// A register with its code column first (none for a `prefix` of "").
@@ -102,7 +106,7 @@ module Register =
           Prefix = prefix
           Yearly = false
           Digits = digits
-          Fields = if prefix = "" then fields else { Key = "code"; Label = "ID"; Kind = Code; InTable = true; Required = false } :: fields
+          Fields = if prefix = "" then fields else { Key = "code"; Label = "ID"; Kind = Code; InTable = true; Required = false; Heading = "" } :: fields
           Name = name
           Separator = " · "
           Rollups = []

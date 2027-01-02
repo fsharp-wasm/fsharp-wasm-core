@@ -49,6 +49,10 @@ let suites =
             let d = Schema.def Pupils schema
             Expect.equal [ for f in d.Fields -> f.Key, f.InTable ] [ "code", true; "first", true; "last", true; "class", true; "status", true; "born", false ] "columns"
             Expect.equal ((Schema.def Fees schema).Fields.Head.Key, (Schema.ofKey "fees" schema).Value.Sheet, (Schema.lists schema).Length) ("pupil", Fees, 3) "no code, by key, lists"
+        testCase "a field can begin a section of the form, and is otherwise as it was" <| fun () ->
+            let plain = line "phone" "Phone"
+            let first = head "Reach" plain
+            Expect.equal (plain.Heading, first.Heading, { first with Heading = "" } = plain) ("", "Reach", true) "the heading alone"
         testCase "a record is named by its fields, a link by the name of what it names, and numbered after the highest code" <| fun () ->
             Expect.equal (Index.name index (at 3), Index.name index (at 4), Index.name index (at 5)) ("Ada Mwale", "Ben", "Ada Mwale · 2027-01-11") "names"
             Expect.equal (Index.nextCode index Pupils 2027, Index.nextCode index Pupils 2028, Index.nextCode index Classes 2027) ("STU-2027-0008", "STU-2028-0001", "CLS-03") "codes"

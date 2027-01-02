@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+- 2027-01-02: **A register field can begin a section of the form** (`Field.Heading`, `Columns.head`); the GUI's `Form` draws the heading.
+
 ## [0.2.13-preview] - 2027-01-02
 
 ### Added
