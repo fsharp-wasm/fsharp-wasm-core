@@ -20,6 +20,16 @@ module Sealed =
     /// Which key sealed a text: an old key is removed once no stored value names it.
     let keyId (text: string) : string option = parse text |> Option.map (fun (key, _, _) -> key)
 
+/// What a module host may use a secret for is part of its name, which the sealed text is bound to (docs/sealing.md): a value sealed under one of these does
+/// not open in a module, and under no other name.  Every other name opens.
+module SecretName =
+
+    /// For a header of a request to `origin` ("https://api.example.com"), which the host fills (`Host.sendWith` of the server layer).
+    let forSending (origin: string) (name: string) : string = "use:send:" + origin + "|" + name
+
+    /// For HMAC-SHA-256 signatures that the host makes and checks (`Host.secretSign`, `Host.secretVerify`).
+    let forSigning (name: string) : string = "use:sign|" + name
+
 module Secrets =
 
     /// The plain value of what is stored under `name`, for one use: opened, handed to `using`, not kept.

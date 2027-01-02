@@ -22,6 +22,11 @@ let private fake : Cipher =
 let private port =
     [ testCase "the key of a sealed text; what is not one has none" <| fun () ->
         Expect.equal (Sealed.keyId "s1.k2.iv.cipher", Sealed.keyId "s2.k2.iv.cipher", Sealed.keyId "plain") (Some "k2", None, None) "key ids"
+      testCase "a name says what the host may use a secret for, as the hosts read it" <| fun () ->
+        Expect.equal
+            (SecretName.forSending "https://api.example.com" "tenant/crm", SecretName.forSigning "tenant/jwt")
+            ("use:send:https://api.example.com|tenant/crm", "use:sign|tenant/jwt")
+            "names"
       testCase "a stored secret is opened for one use; without one, or when it does not open, nothing is used" <| fun () ->
         let mutable uses = 0
         let using (plain: string) = uses <- uses + 1; plain.Length

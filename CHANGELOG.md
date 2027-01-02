@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+- 2027-01-02: `SecretName.forSending` and `forSigning` (`FSharp.Wasm.Secrets`, #57): the names under which a module host uses a secret without the module seeing it (docs/sealing.md).
+
 ## [0.2.12-preview] - 2027-01-02
 
 ### Added

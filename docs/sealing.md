@@ -1,7 +1,7 @@
 # Sealing: a secret kept unreadable, opened where it is used
 
 [#57](https://github.com/fsharp-wasm/fsharp-wasm-core/issues/57), 2027-01-02.  Decided by the coordinator (the maintainer can overrule): the port lives in the core, and a module should not see a plain
-value where its host can do the operation itself.  The first slice is built (.NET and module hosts); the host doing the operation itself is not, nor is the browser.
+value where its host can do the operation itself.  Built for .NET, module hosts and the browser; released in 0.2.12-preview is the first slice (the port, `seal` and `open`), the rest is on `develop`.
 
 ## What is built
 
@@ -21,76 +21,57 @@ Sealed.keyId sealed                                                          // 
 |---|---|---|
 | .NET | `Aes256.cipher spec` (`AesGcm`) | what the application passes: environment, the system's key store |
 | a module on Node, Bun, Deno, Cloudflare, Vercel, Netlify | `{ Seal = Host.seal; Open = Host.unseal }` (`FSharp.Wasm.Server.Host`), done by fsharp-wasm-edge `host/runtime/secrets.js` | the platform secret `FW_SECRET_KEYS`, read by the host alone |
-| browser | not built ([design](#the-browser-adapter-design-2027-01-02-not-built)) | |
+| a program in a page | `Browser.Sealing.cipher key` (`FSharpWasmRuntime.Secrets`), done by `runtime/vault.js` | an open `Browser.Vault`: not extractable, gone when locked |
 
 **Sealed text:** `s1.<key id>.<iv>.<cipher and tag>` (base64url), a random 12-byte IV each time, associated data `fw-secret/1\n<key id>\n<name>`.  The name carries the scope (`tenant/flow/stripe`):
 a value copied to another tenant or credential does not open.  **Keys:** `"k2:<base64 of 32 bytes>,k1:<...>"`; the first seals, all open.  Rotation: put the new one first, `reseal`, remove the old one.
 On a host every `seal` and `unseal` counts against the 16 calls one request may make.
 
-Tests, 2027-01-02: 7 in the core (3 of them also as WebAssembly GC), each cipher opens what the other sealed; 5 on the host; the probe seals and opens on the 8 targets of edge with identical answers.
-Not checked: a deployment with a real `FW_SECRET_KEYS`.
+Tests, 2027-01-02: under .NET and as WebAssembly GC in the core; .NET, the module host and the browser open one shared format; 8 on the host, one more for what a failed request says; the probe, 24
+checks on the 8 targets of edge with identical answers; in Chromium the glue and a compiled module.  Not checked: a deployment with a real `FW_SECRET_KEYS`.
 
-## The Workflow service: which operation needs what
+## The host does the operation
 
-| operation | today | with this slice | target: the host does it |
-|---|---|---|---|
-| save a credential | plain in the store | `Host.seal name value`, store the result | unchanged |
-| list and remove credentials | store | store; no cipher | unchanged |
-| send a request with a credential | read plain, header set by the module | opened just before `send` | the module names the credential, the host opens it and sets the header |
-| check a token of the service (HS256) | key read plain, checked in the module | key sealed, opened per request | `verify` names the key; it never enters the module |
-| issue a token | key plain | key opened for the signature | the host signs |
-
-To use the slice the service has to change more than where it stores: its `Secret` port and the gate's token provider answer at once, and opening answers in a later turn.  Both need a continuation.
-
-## Next: the host does the operation (design, 2027-01-02, not built)
-
-The aim is that a credential or a signing key never enters the module.  Doing the operation in the host is not enough for that: while `secretOpen` opens any name, the module can ask for the value
-beside it.  So **what a secret may be used for is part of its name**, which the sealed text is bound to:
+So that a credential or a signing key never enters the module.  Doing the operation in the host is not enough for that: if `unseal` opened any name, the module could ask for the value beside it.  So
+**what a secret may be used for is part of its name** (`SecretName`), which the sealed text is bound to:
 
 | name | `unseal` | the host uses it for |
 |---|---|---|
 | `tenant/flow/crm` | opens | nothing |
-| `use:send:https://api.stripe.com\|tenant/flow/stripe` | refused | a header of a request to that origin |
-| `use:sign\|tenant/jwt-key` | refused | HMAC-SHA-256: make and check |
+| `SecretName.forSending "https://api.stripe.com" "tenant/flow/stripe"` | refused | a header of a request to that origin |
+| `SecretName.forSigning "tenant/jwt-key"` | refused | HMAC-SHA-256: make and check |
 
 The module cannot change the use: under another name the value does not open.  It can seal a new value under any name, which gives it nothing it does not have.
 
 ```fsharp
-// a header whose value the host opens: (header, what stands before the value, name, sealed text)
-Host.sendWith [ "authorization", "Bearer ", name, sealedText ] "POST" url headers body answer
-Host.secretSign name sealedText signed answer                // base64url
-Host.secretVerify name sealedText signed signature answer    // bool, compared by Web Crypto
+Host.sendWith [ { Header = "authorization"; Prefix = "Bearer "; Name = name; Sealed = stored } ] "POST" url headers body answer
+Host.secretSign name stored signed answer                // base64url; the key has at least 32 bytes
+Host.secretVerify name stored signed signature answer    // bool, compared by Web Crypto
 ```
 
-The rules of the host, each with a test that fails without it:
+The host's rules, each with a test: `unseal` refuses every name that starts with `use:`; a secret for `send` goes to exactly the origin of its name, over https (a loopback address excepted, for tests),
+and a redirect is not followed; **a failure says nothing of the value** (Node's own message for a bad header value repeats it, so a request with a secret fails with a fixed reason).
 
-- `secretOpen` refuses every name that starts with `use:`.
-- A secret for `send` goes to `https` and to exactly the origin of its name, or the request does not leave.  A redirect is not followed (as today).
-- **A failure says nothing of the value.**  Node's own message for a header value with a line break repeats the whole value (`Headers.append: "Bearer ..." is an invalid header value.`, measured
-  2027-01-02), and the host hands such messages to the module today.  With an injected secret the reason is a fixed text.
-- The same limits as today: 16 calls a request, 1 MiB, 10 s.
+What this does not prevent: the module chooses path and body of a request to the allowed origin and reads the answer, so an origin that echoes headers gives the value back.  The origin is for whoever
+saves the credential to choose, never the flow.  A value that is saved passes the module once, in the request that saves it.
 
-What it still does not prevent: the module chooses path and body of a request to the allowed origin and reads the answer, so an origin that echoes headers gives the value back.  The origin is whoever
-saved the credential's to choose, never the flow's.
+## The Workflow service: which operation needs what
 
-For the Workflow service: saving a credential asks for its destination; its `send` passes the name and the sealed text on and never opens.  The gate's check becomes `secretVerify`, so its token
-provider has to answer later (a continuation).  Order: `sendWith` first (every provider credential), then sign and verify (the one JWT key).
+| operation | `seal` and `unseal` (0.2.12) | the host does it |
+|---|---|---|
+| save a credential | `Host.seal name value`, store the result | the name is `forSending origin ...`: saving asks for the destination |
+| list and remove credentials | store; no cipher | unchanged |
+| send a request with a credential | opened just before `send` | `Host.sendWith`: the module passes name and sealed text on and never opens |
+| check a token of the service (HS256) | key sealed, opened per request | `Host.secretVerify`: the key never enters the module |
+| issue a token | key opened for the signature | `Host.secretSign` |
 
-## The browser adapter (design, 2027-01-02, not built)
+Every one of these answers in a later turn.  A token provider that answers at once has to take a continuation before it can use `secretVerify`.
 
-A `Cipher` over `Browser.Vault` of the runtime, so that a program in a page has the same port:
+## The browser
 
-```fsharp
-Vault.cipher (key: Vault.Key) : Cipher     // in fsharp-wasm-runtime, which then depends on FSharp.Wasm.Secrets
-```
-
-- `vault.js` gets `sealNamed` and `openNamed`: the format of this page (`s1`, the same associated data) beside its `v1`, which stays for what is stored.  The key is the vault's non-extractable `CryptoKey`.
-- The key id: the salt of a passphrase key (base64url, 22 characters), so that a value says which vault sealed it; an adopted key has no salt and takes the id the application gives it.
-- `Error` when the vault is locked, under another name, or for another vault.
-- Tests: Chromium, and the same vector as .NET and the host open.
-
-It protects what a browser keeps or sends away.  It does not protect against script injected into the page while the vault is open, against the program itself, or against a weak passphrase.  A provider's
-key does not belong in a browser at all: it is sent once to the host, sealed there, and never read back.
+`Browser.Sealing.cipher key` is the same port in a page.  The key id is the salt of a passphrase key, so a value says which vault sealed it; an adopted key has no salt, seals as `adopted` and opens
+whatever its bytes sealed.  It protects what a browser keeps or sends away.  It does not protect against script injected into the page while the vault is open, against the program itself, or against a
+weak passphrase.  A provider's key does not belong in a browser at all: it is sent once to the host, sealed there, and never read back.
 
 ## What it does not protect against
 
