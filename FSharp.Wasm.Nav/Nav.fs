@@ -7,9 +7,9 @@ namespace FSharp.Wasm.Nav
 open System
 open System.Text
 
-/// One step.  `Node(doc, id)`: the node `id` of the document that the path so far has opened; `doc` is the Store key of that document, "" for the one the path is in.  `Range(axis, lo, hi)`: a zoomed range of a chart or a grid axis.
+/// One step.  `Node(doc, id)`: the node `id` (text: a tree's ids, a cell's name, a number written out) of the document that the path so far has opened; `doc` is the Store key of that document, "" for the one the path is in.  `Range(axis, lo, hi)`: a zoomed range of a chart or a grid axis.
 type Step =
-    | Node of doc: string * id: int
+    | Node of doc: string * id: string
     | Range of axis: string * lo: float * hi: float
 
 /// A path of steps, root first.  The empty place is the root.
@@ -37,8 +37,8 @@ module Place =
     /// What a step says when the data does not name it: "node 7", "range x 1 to 5".
     let stepText (s: Step) : string =
         match s with
-        | Node("", id) -> "node " + string id
-        | Node(doc, id) -> "node " + string id + " of " + doc
+        | Node("", id) -> "node " + id
+        | Node(doc, id) -> "node " + id + " of " + doc
         | Range(axis, lo, hi) -> "range " + axis + " " + num lo + " to " + num hi
 
     /// The name of a step at the end of `before`: the data's, else what the step says of itself.

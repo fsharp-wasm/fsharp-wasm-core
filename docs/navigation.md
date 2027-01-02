@@ -85,7 +85,7 @@ The document editor session read this against `composition.md` and found: the cy
 
 | | |
 |---|---|
-| `Step` | `Node of doc * id` (doc = Store key, "" for the document the path is in) or `Range of axis * lo * hi` |
+| `Step` | `Node of doc * id` (id is text: a tree node id, a cell name; doc = Store key, "" for the document the path is in) or `Range of axis * lo * hi` |
 | `Place` | `{ Steps }`, root first; `Place.enter/leave/depth/last` |
 | `Entrances` | `Step list -> (string * Step) list`: what can be entered from a place, with names; **the host gives it** (for a `Graph.Doc`: the children of the last node). Nav knows no document type, so it needs no `Graph` and a list, a tree or a menu can use it |
 | `Trail` | `Now`, `Back`, `Forward`; `jump` (the same place is no entry), `enter`, `leave`, `back`, `forward`, `zoom` + `settle` (ticks of one gesture replace each other: one entry), `repair` after the data changed |
