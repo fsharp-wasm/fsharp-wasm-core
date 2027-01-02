@@ -8,8 +8,8 @@ open FSharp.Wasm.Nav
 /// (parent node or 0, name, id): the entrances of a node are its children; a range step leaves the node as it was.
 let private entrances (edges: (int * string * int) list) : Entrances =
     fun path ->
-        let parent = path |> List.rev |> List.tryPick (function Node(_, id) -> Some id | _ -> None) |> Option.defaultValue 0
-        edges |> List.filter (fun (p, _, _) -> p = parent) |> List.map (fun (_, name, id) -> name, Node("", id))
+        let parent = path |> List.rev |> List.tryPick (function Node(_, id) -> Some(int id) | _ -> None) |> Option.defaultValue 0
+        edges |> List.filter (fun (p, _, _) -> p = parent) |> List.map (fun (_, name, id) -> name, Node("", string id))
 
 let private edges =
     [ 0, "Accounting", 1; 0, "Plans", 2
@@ -18,7 +18,7 @@ let private edges =
       2, "Rollout", 20; 20, "Timeline", 200 ]
 
 let private data = entrances edges
-let private n id = Node("", id)
+let private n (id: int) = Node("", string id)
 let private at (steps: Step list) : Place = { Steps = steps }
 
 let private trails =
@@ -59,10 +59,10 @@ let private trails =
             Expect.equal t.Back.Length Trail.limit "limit"
             Expect.equal t.Now (at [ n 150 ]) "the newest"
         testCase "the same document embedded twice is two places" <| fun () ->
-            let a = at [ n 1; Node("notes", 5) ]
-            let b = at [ n 2; Node("notes", 5) ]
+            let a = at [ n 1; Node("notes", "5") ]
+            let b = at [ n 2; Node("notes", "5") ]
             Expect.equal (a = b) false "two steps: the parent differs"
-            Expect.equal (Node("notes", 5) = Node("other", 5)) false "the same id in another document is another step"
+            Expect.equal (Node("notes", "5") = Node("other", "5")) false "the same id in another document is another step"
     ]
 
 let private places =
