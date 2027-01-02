@@ -6,16 +6,27 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.11-preview] - 2027-01-02
+
+### Added
+- 2027-01-02: `FSharp.Wasm.Info.Schema`: what an editor offers for each kind of element, as data (`KindSpec`: fields with label, `Input` = `Line`/`Area`/`Choice`/`Range`/`Flag`, help, defaults), with `fieldsOf`, `blank` and `problem` (a property checked against its field). Step 1 of fsharp-wasm-ide#14 (docs/editor-base.md); first consumer the newsletter designer's inspector.
+
+- 2027-01-01: `Graph.Timeline.TapeLimit`: the tape (every step of a session) forgets its oldest half when it holds twice the limit; default unlimited. The numbers of the entries go on. histories.md sec. 9 and 10; data-layer.md decision 3 says which history is for which model.
+- 2027-01-01: **`FSharp.Wasm.Data.Format`**: the one way to write a number (docs/number-format.md, graphics#28): amounts, counts, fixed decimals, percent, abbreviations (`short`, `tick`), with two named styles (`Ledger`: a comma between the thousands; `Chart`: a thin space) and one rule for a value that is not finite (a dash for NaN, `∞` and `-∞` for infinity, nothing in a field; a number too large for its digits is not written as another number). Half is rounded up, a negative that rounds to zero has no minus, and 999 999.5 is `1M`. `Frame.Format` forwards to it, `Forecast.Engine.format` and `Money` use it; what they wrote for infinity (a saturated integer) is now `∞`. Still to move: `Charts.Format`, `Plot.Fmt`, accounting's `Figures.money`, SCADA's `Draw.fmt` (which overflowed above 2 147 483 647 / 10).
+- 2027-01-01: `Info.updateIn`: `Info.update` as a function of the step being made, so that a `Graph.Timeline` makes the change a step of its actor's history (`timeline.Do(label, fun tx -> Info.updateIn doc root next tx)`). First consumer: the widget editor's history.
+- 2027-01-01: `Graph.Timeline.Limit`: how many steps of an actor can be undone (the oldest are forgotten, the tape keeps all); typing folded by `Extend` under one label is the fold that `Edit.History` does by key (tested). Not set by `Review`, whose undo goes back to the start of the document (its test says so); the first consumer is the widget editor (`History.create 200` today). Step 1 of the merge of the two histories (docs/histories.md).
+
 ## [0.2.10-preview] - 2027-01-01
 
 ### Changed
 
+### Added
+### Fixed
+
 - 2027-01-01: `FSharp.Wasm.Elmish` is **packed from this release** (0.2.9 had it in the tree with `IsPackable=false`, no consumer yet): its first consumer is the accounting page, through `FSharp.Gui.Host.ofCore` (fsharp-wasm-core#32).
 
-### Added
 - 2027-01-01: `FSharp.Wasm.Edit.Editor`: a multi-line editor without a widget (docs/edit.md): undo and redo, `Command`s as data (keys, find and replace, move and double lines, marks around a selection, cut), Up and Down by the rows a view names.
 
-### Fixed
 - 2027-01-01: `EmbedElement.expand`: a reference in what came from another document names that document (`key#name`), so it is not looked up in the one it is shown in; `EmbedElement.split` takes it apart (fsharp-wasm-core#59).
 
 ## [0.2.9-preview] - 2027-01-01

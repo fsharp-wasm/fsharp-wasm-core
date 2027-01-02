@@ -444,4 +444,49 @@ let private embeds =
             Expect.stringContains (all shown) "too many embeds" "at the limit"
     ]
 
-let suites = [ graph; markdown; templates; flow; diagrams; embeds ]
+let history =
+    testList "Info.history" [
+        testCase "an update made as a step of a Timeline is undone and done again, and the ids stay with what stays" <| fun () ->
+            let doc = Doc(1)
+            let one = Element.node "page" [ "w", Num 100.0 ] [ Element.leaf "box" [ "x", Num 1.0 ]; Element.leaf "box" [ "x", Num 2.0 ] ]
+            let placed, _ = Info.create doc one
+            let timeline = Timeline(doc)
+            let two = Element.node "page" [ "w", Num 100.0 ] [ Element.leaf "box" [ "x", Num 1.0 ]; Element.leaf "box" [ "x", Num 9.0 ] ]
+            let mutable now = placed
+            timeline.Do("move", fun tx -> now <- Info.updateIn doc placed.Id two tx) |> ignore
+            Expect.isTrue (Element.same (Info.read doc placed.Id) two) "the document holds the change"
+            Expect.equal (now.Kids |> List.map (fun k -> k.Id)) (placed.Kids |> List.map (fun k -> k.Id)) "the same nodes"
+            Expect.isTrue timeline.CanUndo "it is a step of the history"
+            timeline.Undo() |> ignore
+            Expect.isTrue (Element.same (Info.read doc placed.Id) one) "undone"
+            timeline.Redo() |> ignore
+            Expect.isTrue (Element.same (Info.read doc placed.Id) two) "done again"
+            Expect.equal timeline.Tape.Length 3 "the tape has the step, its undo and its redo"
+    ]
+
+let schema =
+    testList "Info.Schema" [
+        testCase "a table gives the fields of a kind in order, a new element and nothing for a kind it does not know" <| fun () ->
+            let table =
+                [ Schema.kind "ui.button" "Button" [ Schema.field "text" "Label" Schema.Line "say what happens"; Schema.field "variant" "Style" (Schema.Choice [ "primary", "Primary"; "ghost", "Ghost" ]) "" ] [ "text", Text "Button" ]
+                  Schema.kind "ui.divider" "Divider" [] [] ]
+            Expect.equal (Schema.fieldsOf table "ui.button" |> List.map (fun f -> f.Key)) [ "text"; "variant" ] "in order"
+            Expect.equal (Schema.fieldsOf table "ui.hologram") [] "no kind, no fields"
+            Expect.isTrue (Element.same (Schema.blank table "ui.button") (Element.leaf "ui.button" [ "text", Text "Button" ])) "defaults"
+            Expect.equal (Schema.blank table "ui.hologram").Kind "ui.hologram" "an unknown kind is still an element of that kind"
+            Expect.equal (Schema.choiceLabel [ "primary", "Primary" ] "primary") (Some "Primary") "a choice shows its text"
+        testCase "a property is checked against its field: choices, ranges, flags" <| fun () ->
+            let choice = Schema.field "align" "Alignment" (Schema.Choice [ "left", "Left"; "center", "Centre" ]) ""
+            let range = Schema.field "size" "Width" (Schema.Range(10, 100, "%")) ""
+            let flag = Schema.field "on" "On" Schema.Flag ""
+            Expect.equal (Schema.problem choice (Text "left")) None "a choice"
+            Expect.isSome (Schema.problem choice (Text "middle")) "not a choice"
+            Expect.equal (Schema.problem range (Num 50.0)) None "in range"
+            Expect.isSome (Schema.problem range (Num 5.0)) "below"
+            Expect.isSome (Schema.problem range (Num 50.5)) "not whole"
+            Expect.equal (Schema.problem flag (Bool true)) None "a flag"
+            Expect.isSome (Schema.problem flag (Num 1.0)) "a flag is a boolean"
+            Expect.equal (Schema.problem range Nil) None "a property that is not there is not wrong"
+    ]
+
+let suites = [ graph; history; schema; markdown; templates; flow; diagrams; embeds ]

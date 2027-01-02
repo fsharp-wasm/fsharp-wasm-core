@@ -366,16 +366,9 @@ module Forecast =
 
     // ---- what a cell shows ------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    let private whole (x: float) : string =
-        let n = int64 (floor (abs x + 0.5))
-        (if x < 0.0 && n > 0L then "-" else "") + Format.count n
+    let private whole (x: float) : string = FSharp.Wasm.Data.Format.fixedGrouped FSharp.Wasm.Data.Format.Ledger 0 x
 
-    let private decimals (x: float) (places: int) : string =
-        let scale = if places = 1 then 10.0 else 100.0
-        let n = int64 (floor (abs x * scale + 0.5))
-        let w = n / int64 scale
-        let frac = n % int64 scale
-        (if x < 0.0 && n > 0L then "-" else "") + Format.count w + "." + (if places = 1 then string frac else (if frac < 10L then "0" else "") + string frac)
+    let private decimals (x: float) (places: int) : string = FSharp.Wasm.Data.Format.fixedGrouped FSharp.Wasm.Data.Format.Ledger places x
 
     /// A number as its row shows it: money in whole units, a percent with one decimal, days with one, a count whole where it is whole.
     let format (display: Display) (x: float) : string =
