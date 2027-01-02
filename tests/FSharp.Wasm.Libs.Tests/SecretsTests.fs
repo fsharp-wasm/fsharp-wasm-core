@@ -54,7 +54,8 @@ let private aes =
         let a, b = seal c "n" "Grüße €", seal c "n" "Grüße €"
         Expect.equal (unseal c "n" a, unseal c "n" b, unseal c "n" (seal c "n" "")) (Ok "Grüße €", Ok "Grüße €", Ok "") "round trip"
         Expect.notEqual a b "a new IV each time"
-        Expect.equal (Sealed.keyId a, a.Contains "Gr") (Some "k1", false) "sealed"
+        // a marker long enough not to turn up in random base64url by chance
+        Expect.equal (Sealed.keyId a, (seal c "n" "PLAINTEXTPLAINTEXT").Contains "PLAINTEXT") (Some "k1", false) "sealed"
       testCase "under another name, or with any character of it changed, it does not open" <| fun () ->
         let c = under k1
         let text = seal c "tenant-a/crm" "token"
