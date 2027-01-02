@@ -49,6 +49,10 @@ Host.secretSign name stored signed answer                // base64url; the key h
 Host.secretVerify name stored signed signature answer    // bool, compared by Web Crypto
 ```
 
+Code that has to run under .NET and in a module takes the port `Signer` (`Sign` and `Verify`, each with name and sealed key): `{ Sign = Host.secretSign; Verify = Host.secretVerify }` in a module,
+`Hmac256.signer cipher` under .NET, with the same rules and texts; each checks what the other signed.  HS256 tokens of an application's own are issued and checked over them by `FSharp.Wasm.Auth`
+(`Token.issue`, `Token.validate`, `Gate.authorizeThen`).
+
 The host's rules, each with a test: `unseal` refuses every name that starts with `use:`; a secret for `send` goes to exactly the origin of its name, over https (a loopback address excepted, for tests),
 and a redirect is not followed; **a failure says nothing of the value** (Node's own message for a bad header value repeats it, so a request with a secret fails with a fixed reason).
 

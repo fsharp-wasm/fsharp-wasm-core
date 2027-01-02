@@ -8,6 +8,14 @@ type Cipher =
       /// name, sealed text -> plain text; `Error` under another name, without its key, or when a character of it changed
       Open: string -> string -> (Result<string, string> -> unit) -> unit }
 
+/// HMAC-SHA-256 with a key that is sealed under `SecretName.forSigning` and has at least 32 bytes: the key is opened where it is used, never handed to
+/// the caller.  In a module: `{ Sign = Host.secretSign; Verify = Host.secretVerify }`.
+type Signer =
+    { /// name, sealed key, text -> signature (base64url)
+      Sign: string -> string -> string -> (Result<string, string> -> unit) -> unit
+      /// name, sealed key, text, signature -> whether it is the one of this key over this text
+      Verify: string -> string -> string -> string -> (Result<bool, string> -> unit) -> unit }
+
 /// The sealed text, `s1.<key id>.<iv>.<cipher and tag>` (base64url), with "fw-secret/1\n<key id>\n<name>" as associated data: what an application stores.
 module Sealed =
 

@@ -1,4 +1,4 @@
-/// The tests of FSharp.Wasm.Secrets: the port under .NET and as WebAssembly GC, the .NET cipher under .NET.
+/// The tests of FSharp.Wasm.Secrets: the ports under .NET and as WebAssembly GC, the .NET cipher and signer under .NET.
 module FSharp.Wasm.Libs.SecretsTests
 
 open Wasmecto
@@ -79,8 +79,31 @@ let private aes =
             Expect.isTrue (Result.isError (Aes256.cipher spec)) spec
         // (a literal "\ud800" is already U+FFFD when it is compiled)
         Expect.equal (answered ((under k1).Seal "n" (System.String(char 0xD800, 1)))) (Error "the secret is not text") "a lone surrogate" ]
+
+let private hmac =
+    let cipher = under k1
+    let signer = Hmac256.signer cipher
+    let name = SecretName.forSigning "tenant/jwt"
+    let key = seal cipher name (String.replicate 32 "k")
+    let sign name key text = answered (signer.Sign name key text)
+    let holds name key text signature = answered (signer.Verify name key text signature)
+    [ testCase "what the module host signed holds here, and the signature is that of HMAC-SHA-256" <| fun () ->
+        // sealed and signed by fsharp-wasm-edge host/runtime/secrets.js
+        let webKey = "s1.k1.2l_0C_Gg86i-TJ3n.ueK7W_ex0WfKfuP0-94VAVobn6VwHmsMrjhxh9zrbIhEahZfhW9DXlmHm8VrXZtm"
+        Expect.equal (holds name webKey "header.payload" "Xsc3KP5NLkJBO5Sgz_m4XXY75y94_ihalDVYntkflsU") (Ok true) "the host's signature"
+        Expect.equal (sign name key "header.payload") (Ok "Xsc3KP5NLkJBO5Sgz_m4XXY75y94_ihalDVYntkflsU") "the same one"
+      testCase "a sealed key verifies what it signed and nothing else; another key does not" <| fun () ->
+        let signature = match sign name key "a.b" with Ok s -> s | Error e -> failwith e
+        let other = seal cipher name (String.replicate 32 "x")
+        Expect.equal (holds name key "a.b" signature, holds name other "a.b" signature, holds name key "a.c" signature) (Ok true, Ok false, Ok false) "one key, one text"
+        for bad in [ ""; signature.Substring 1; signature + "A"; "!" + signature.Substring 1 ] do
+            Expect.equal (holds name key "a.b" bad) (Ok false) bad
+      testCase "only a key sealed for signing signs, and one of 32 bytes" <| fun () ->
+        Expect.equal (sign "tenant/jwt" (seal cipher "tenant/jwt" (String.replicate 32 "k")) "t") (Error "the secret is not one for signing") "another use"
+        Expect.equal (sign name (seal cipher name "short") "t") (Error "a signing key has at least 32 bytes") "short"
+        Expect.equal (holds (SecretName.forSigning "other") key "t" "s") (Error "the secret does not open") "moved" ]
 #else
-let private aes = []
+let private aes, hmac = [], []
 #endif
 
-let suites = [ testList "Secrets" (port @ aes) ]
+let suites = [ testList "Secrets" (port @ aes @ hmac) ]
