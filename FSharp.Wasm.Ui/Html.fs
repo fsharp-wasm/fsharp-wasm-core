@@ -12,16 +12,8 @@ type Node =
     | Fragment of Node list
 
 module Html =
-    let escape (s: string) : string =
-        let sb = StringBuilder(s.Length + 8)
-        for c in s do
-            if c = '&' then sb.Append("&amp;") |> ignore
-            elif c = '<' then sb.Append("&lt;") |> ignore
-            elif c = '>' then sb.Append("&gt;") |> ignore
-            elif c = '"' then sb.Append("&quot;") |> ignore
-            elif c = '\'' then sb.Append("&#39;") |> ignore
-            else sb.Append(c) |> ignore
-        sb.ToString()
+    /// Text for content and for an attribute in either quote: `Data.Xml.escape`, the one escaper.
+    let escape (s: string) : string = FSharp.Wasm.Data.Xml.escape s
 
     // ── building ──
     let el (tag: string) (attrs: (string * string) list) (children: Node list) : Node = El(tag, attrs, [], children)

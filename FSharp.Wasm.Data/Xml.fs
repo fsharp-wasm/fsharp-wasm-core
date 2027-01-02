@@ -63,7 +63,8 @@ module Xml =
                     i <- i + 1
             out.ToString()
 
-    /// Text as XML takes it, for content and quoted attributes: the markup characters escaped, the control characters XML forbids left out.
+    /// Text as XML and HTML take it, for content and for attributes in single or double quotes: the five markup characters escaped, the control characters XML forbids left out
+    /// (HTML forbids them as well).  The one escaper of the platform (docs/duplicates-2.md, #4): `Ui.Html.escape` and the escapers of the SVG and HMI writers are this.
     let escape (text: string) : string =
         let sb = StringBuilder()
         for c in text do
@@ -71,6 +72,7 @@ module Xml =
             elif c = '<' then sb.Append("&lt;") |> ignore
             elif c = '>' then sb.Append("&gt;") |> ignore
             elif c = '"' then sb.Append("&quot;") |> ignore
+            elif c = '\'' then sb.Append("&#39;") |> ignore
             elif int c >= 32 || c = '\n' || c = '\t' || c = '\r' then sb.Append(c) |> ignore
         sb.ToString()
 
